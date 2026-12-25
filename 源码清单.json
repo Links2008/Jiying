@@ -601,8 +601,8 @@
   },
   {
     "path": "scripts/check-frozen-engine.py",
-    "sha256": "7af74d68dcfb66073e6cfad1b7ce0d73eb4844c678f04a1e85a9161578a6645c",
-    "size": 6927
+    "sha256": "850a08aa3a18b322a8b1191dd74de1be94dec9462a57791c76fb385928fa1ef2",
+    "size": 7622
   },
   {
     "path": "scripts/check-wheel-version.py",

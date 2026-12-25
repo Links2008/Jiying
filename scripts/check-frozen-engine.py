@@ -36,8 +36,21 @@ def main(engine: Path, state: Path):
     env["PATH"] = os.pathsep.join(map(str, (system / "System32", system)))
     for name in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV"):
         env.pop(name, None)
-    subprocess.run([str(engine), "--check-components"], env=env, cwd=engine.parent, timeout=90,
-                   creationflags=subprocess.CREATE_NO_WINDOW, check=True)
+    # 无控制台引擎把启动异常写入临时目录。只回读本次离线自检进程的日志，保留原始失败状态。
+    with subprocess.Popen([str(engine), "--check-components"], env=env, cwd=engine.parent,
+                          creationflags=subprocess.CREATE_NO_WINDOW) as probe:
+        try:
+            status = probe.wait(timeout=90)
+            if status:
+                raise subprocess.CalledProcessError(status, probe.args)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if probe.poll() is None:
+                probe.kill()
+                probe.wait(timeout=10)
+            report = state / "jiying" / f"engine_frozen_dump_{probe.pid}.log"
+            if report.is_file():
+                print(report.read_text(encoding="utf-8", errors="replace")[-4096:], file=sys.stderr)
+            raise
     print("脚本运行时、离线解析脚本、显卡组件清单、模型下载模块、CPU 推理与静音检测通过")
     process = subprocess.Popen([str(engine)], env=env, cwd=engine.parent, creationflags=subprocess.CREATE_NO_WINDOW)
     try:
