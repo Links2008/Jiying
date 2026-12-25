@@ -1,9 +1,8 @@
-即影 1.1.49.0 商店发行版源码
+即影 1.1.50.0 Windows x64 便携版
 
-应用名称统一为“即影”。重大修复与更新见README，构建入口和依赖见开发说明.md，测试及未运行的验收范围见源码验证.md。
+下载 Jiying-1.1.50.0-win-x64.zip，完整解压后运行 Jiying.Native.exe。
+同一程序可使用独立显卡、核显或 CPU。若驱动异常，可在程序目录执行 Jiying.Native.exe --cpu-only。
+升级前先结束任务并退出旧版，保留用户配置、字幕、模型和已下载视频。
 
-此目录包含源码。Windows 完整包通过 scripts/build-windows.ps1 构建，需要 Python、.NET 10 SDK、FFmpeg、ffprobe、aria2c 与 Deno。构建脚本校验 SQLite 运行库，并将本次冻结引擎与桌面程序配对。
-
-真实API密钥、Cookie、用户配置、任务数据库、模型、日志及编译产物不随源码公开。不要用源码目录覆盖已有安装或用户数据。
-
-商店包清单位于 packaging/msix/AppxManifest.xml。桌面程序、引擎和商店包的版本均为 1.1.49.0。
+逐项更新见更新日志.md，构建步骤与工具版本见开发说明.md，验证范围见源码验证.md。
+本次发布 GitHub 便携包，未提交商店更新。外部媒体工具及依赖许可见第三方说明.md。

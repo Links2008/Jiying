@@ -26,11 +26,11 @@ function Get-PinnedArchive([string]$Uri, [string]$Name, [string]$Hash) {
 
 $ffmpeg = Get-PinnedArchive 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.1/ffmpeg-9.0.1-essentials_build.7z' 'ffmpeg.7z' '49A73BDF0850092A252AC4641D922F3048D63ED113E196CC65CE1E4F7FB33E85'
 $aria = Get-PinnedArchive 'https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip' 'aria2.zip' '67D015301EEF0B612191212D564C5BB0A14B5B9C4796B76454276A4D28D9B288'
-$deno = Get-PinnedArchive 'https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip' 'deno.zip' 'CBA84B26E0DF5AE7F74FC66B86A95B866872A86292EBD84FA1E959927EDD93BF'
+& (Join-Path $PSScriptRoot 'prepare-quickjs.ps1') -OutputDir $tools
 
 foreach ($entry in @(
     @{Root=$ffmpeg; Name='ffmpeg.exe'}, @{Root=$ffmpeg; Name='ffprobe.exe'},
-    @{Root=$aria; Name='aria2c.exe'}, @{Root=$deno; Name='deno.exe'}
+    @{Root=$aria; Name='aria2c.exe'}
 )) {
     $files = @(Get-ChildItem -LiteralPath $entry.Root -Recurse -File -Filter $entry.Name)
     if ($files.Count -ne 1) { throw "工具文件缺失或重复 $($entry.Name)" }

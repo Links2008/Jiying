@@ -81,8 +81,12 @@ def real_ffmpeg():
     return executable
 
 
-@pytest.mark.parametrize('mode', ['burn', 'softmux'])
-def test_real_pipeline_preserves_source_and_translations_in_srt_and_video(tmp_path, monkeypatch, mode, real_ffmpeg):
+@pytest.mark.parametrize(('mode', 'order', 'lower_size', 'background'), [
+    ('burn', '', 0, 0), ('softmux', '', 0, 0),
+    ('softmux', 'zh_first', 0, 0), ('softmux', 'zh_last', 12, 57), ('burn', 'zh_last', 12, 57),
+])
+def test_real_pipeline_preserves_source_and_translations_in_srt_and_video(
+        tmp_path, monkeypatch, mode, order, lower_size, background, real_ffmpeg):
     from types import SimpleNamespace
     from app.models.db import Store
     from app.pipeline.runner import PipelineRunner
@@ -98,7 +102,11 @@ def test_real_pipeline_preserves_source_and_translations_in_srt_and_video(tmp_pa
     runner = PipelineRunner(config, Store(tmp_path / 'tasks.db'))
     runner._data = tmp_path / 'data'
     task = runner.create_task('https://example.test/video', 'best', ['zh'], mode,
-                              title='two-speakers', bilingual=True, font_name='DejaVu Sans')
+                              title='two-speakers', bilingual=True, font_name='DejaVu Sans',
+                              bilingual_order=order, bilingual_bottom_size=lower_size,
+                              subtitle_background_opacity=background,
+                              color='#FFD54F' if order else '#FFFFFF',
+                              bilingual_bottom_color='#78D5FF' if lower_size else '')
     transcript = Transcript('en', [Segment(0, 2, 'SpeakerOne.'), Segment(0, 2, 'SpeakerTwo.')])
     transcript.save_json(runner._data / 'cache/transcripts' / f"{task['id']}.json")
     runner._store.upsert_stage(task['id'], 'transcribe', 'done')
@@ -124,9 +132,21 @@ def test_real_pipeline_preserves_source_and_translations_in_srt_and_video(tmp_pa
     for marker in ('第一位说话。', '第二位回答。', 'SpeakerOne.', 'SpeakerTwo.'):
         assert body.count(marker) == 1
     assert all(c.end > c.start and len(c.text.splitlines()) == 2 for c in parse_srt(body))
+    assert bilingual['lang'] == ('en+zh' if order == 'zh_last' else 'zh+en')
+    first_lines = parse_srt(body)[0].text.splitlines()
+    assert first_lines[0].startswith('Speaker') == (order == 'zh_last')
     assert all(marker in source_srt.read_text(encoding='utf-8-sig') for marker in ('SpeakerOne.', 'SpeakerTwo.'))
     assert all(marker in translated['zh'].read_text(encoding='utf-8-sig') for marker in ('第一位说话。', '第二位回答。'))
     if mode == 'softmux':
+        assert outputs[0].suffix == ('.mkv' if order else '.mp4')
+        if order:
+            styled = subprocess.check_output([real_ffmpeg, '-v', 'error', '-i', str(outputs[0]),
+                '-map', '0:s:0', '-c:s', 'copy', '-f', 'ass', '-']).decode('utf-8-sig')
+            assert r'{\fs15\1c&HFFD578&}' in styled if lower_size else r'{\fs17.5}' in styled
+            assert 'Style: MainDialogue,DejaVu Sans,22.5,&H004FD5FF,' in styled
+            if background:
+                assert 'Style: SubtitlePlate,' in styled
+                assert 'jiying-plate' in styled and r'\1a&H7F&' in styled and r'\p1' in styled
         embedded = subprocess.check_output([real_ffmpeg, '-v', 'error', '-i', str(outputs[0]),
                                             '-map', '0:s:0', '-f', 'srt', '-']).decode('utf-8-sig')
         for marker in ('第一位说话。', '第二位回答。', 'SpeakerOne.', 'SpeakerTwo.'):
@@ -144,7 +164,11 @@ def test_real_pipeline_preserves_source_and_translations_in_srt_and_video(tmp_pa
                 groups.append([y])
             else:
                 groups[-1].append(y)
-        assert len([g for g in groups if len(g) >= 4]) >= 2
+        glyph_lines = [g for g in groups if len(g) >= 4]
+        assert len(glyph_lines) >= 2
+        if background:
+            gap = (glyph_lines[0][-1] + glyph_lines[-1][0]) // 2
+            assert gray[gap * 640 + 320] > gray[gap * 640 + 30] + 5
 
 
 @pytest.mark.parametrize('windows', [((0, 2), (0, 2)), ((0, 3), (1, 2)), ((0, 2), (1, 3))])

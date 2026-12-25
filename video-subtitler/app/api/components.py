@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, HTTPException
 
 from ..core.config import Config
-from ..core.errors import AppError
+from ..core.errors import AppError, Codes
 from ..core.workers import WorkerPool
 
 if TYPE_CHECKING:
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .runtime import EngineRuntime
 
 log = logging.getLogger(__name__)
-WHISPER_MODELS = ("tiny", "base", "small", "medium", "large-v3")
+WHISPER_MODELS = ("tiny", "base", "small", "medium", "large-v3-turbo", "large-v3")
 
 
 def hf_progress_tqdm(callback):
@@ -26,9 +26,13 @@ def hf_progress_tqdm(callback):
 
 
 class Components:
-    def __init__(self, config: Config, runner: PipelineRunner | None, pool: WorkerPool | None = None):
+    def __init__(self, config: Config, runner: PipelineRunner | None, pool: WorkerPool | None = None,
+                 runner_provider=None, stop_event: threading.Event | None = None):
         self.config = config
-        self.runner = runner
+        self._runner = runner
+        self._runner_provider = runner_provider
+        self._runner_lock = threading.Lock()
+        self._stop_event = stop_event
         self.whisper_jobs: dict[str, dict] = {}
         self.whisper_probe: dict[str, tuple[float, bool]] = {}
         self.whisper_lock = threading.Lock()
@@ -36,6 +40,23 @@ class Components:
         self.gpu_lock = threading.Lock()
         self._pool = pool or WorkerPool("jiying-components", 2, 8)
         self.submit_work = self._pool.submit
+
+    def _check_stopping(self) -> None:
+        if self._stop_event is not None and self._stop_event.is_set():
+            raise AppError(Codes.TASK_CANCELLED, "本地引擎正在退出")
+
+    @property
+    def runner(self):
+        if self._runner is None and self._runner_provider is not None:
+            with self._runner_lock:
+                if self._runner is None:
+                    self._runner = self._runner_provider()
+        return self._runner
+
+    @runner.setter
+    def runner(self, value) -> None:
+        with self._runner_lock:
+            self._runner = value
 
     def busy(self) -> bool:
         with self.whisper_lock, self.gpu_lock:
@@ -55,7 +76,8 @@ class Components:
         if model not in WHISPER_MODELS:
             return False
         now = time.monotonic()
-        hit = self.whisper_probe.get(model)
+        with self.whisper_lock:
+            hit = self.whisper_probe.get(model)
         if hit and now - hit[0] < ttl:
             return hit[1]
         try:
@@ -63,7 +85,8 @@ class Components:
             ok = local_whisper_model(model) is not None
         except Exception:
             ok = False
-        self.whisper_probe[model] = (now, ok)
+        with self.whisper_lock:
+            self.whisper_probe[model] = (now, ok)
         return ok
 
     def download_whisper(self, model: str) -> None:
@@ -75,9 +98,12 @@ class Components:
                              downloaded=False, message="正在连接模型仓库…")
             fetch_model(self.config, model, tqdm_class=hf_progress_tqdm(
                 lambda f: self.set_whisper_job(model, fraction=round(f, 4))),
-                on_status=lambda note: self.set_whisper_job(model, message=note))
+                on_status=lambda note: self.set_whisper_job(model, message=note),
+                check_cancel=self._check_stopping)
             downloaded = True
-            self.whisper_probe[model] = (time.monotonic(), True)
+            with self.whisper_lock:
+                self.whisper_probe[model] = (time.monotonic(), True)
+            self._check_stopping()
             self.set_whisper_job(model, status="loading", fraction=1.0,
                               downloaded=True, message="下载完成，正在载入…")
             can_preload = callable(getattr(getattr(self.runner, "_transcriber", None), "preload", None))
@@ -140,12 +166,14 @@ def component_routes(runtime: EngineRuntime) -> APIRouter:
         from ..services.gpu_component import runtime_download_size, runtime_present
         from ..services.speech_cuda import _has_cuda
         bundle, cache = bin_dir() / 'cuda', runtime.data_root / 'cache' / 'cuda'
-        downloaded = runtime_present(bundle, cache)
+        # 无 CUDA 的电脑无需扫描其他机器遗留的数百兆显卡组件缓存。
+        supported = _has_cuda()
+        downloaded = supported and runtime_present(bundle, cache)
         with components.gpu_lock:
             job = dict(components.gpu_job)
         if job.get('status') == 'ready' and not downloaded:
             job = {'status': 'idle', 'message': 'GPU 组件需要重新下载；CPU 仍可使用'}
-        return {'supported': _has_cuda(), 'downloaded': downloaded,
+        return {'supported': supported, 'downloaded': downloaded,
                 'status': job.get('status', 'ready' if downloaded else 'idle'),
                 'fraction': job.get('fraction', 0.0), 'message': job.get('message', ''),
                 'error': job.get('error', ''), 'size_bytes': runtime_download_size(bundle)}
@@ -168,7 +196,11 @@ def component_routes(runtime: EngineRuntime) -> APIRouter:
                 components.gpu_job.update(fraction=fraction, message=message)
         def worker():
             try:
-                download_gpu_runtime(bin_dir() / 'cuda', runtime.data_root / 'cache' / 'cuda', update)
+                download_gpu_runtime(
+                    bin_dir() / 'cuda', runtime.data_root / 'cache' / 'cuda',
+                    update, check_cancel=components._check_stopping,
+                    config=runtime.config,
+                )
                 with components.gpu_lock:
                     components.gpu_job.update(status='ready', fraction=1.0, error='')
             except Exception as exc:

@@ -29,7 +29,9 @@ def test_unassigned_leading_translation_is_retried_without_losing_sentence(
 
     assert worker.translate(["Don't go. Wait for me.", 'I will wait.'], 'en', 'zh',
                             progress.append) == ['别走，等等我。', '我会等。']
-    assert len(calls) == 2 and progress == [1.0]
+    # 请求等待期间允许发出进度为零的取消检查，只有成功的重试才可报告一次完成。
+    assert len(calls) == 2 and progress[-1:] == [1.0]
+    assert all(value == 0 for value in progress[:-1])
     checkpoint = json.loads((tmp_path / 'parts' / '000000.json').read_text())
     assert checkpoint['response']['translations'][0]['text'] == '别走，等等我。'
 

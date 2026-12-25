@@ -2,6 +2,46 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
+
+_BILI_PCDN_RE = re.compile(r"(?:^|\.)(?:mcdn\.bilivideo\.|pcdn\.|szbdyd\.com|edge\.mountaintoys\.cn)|xy\d+x\d+x\d+x\d+xy", re.I)
+
+
+def _bilibili_cdn_tier(url: str) -> int:
+    """为 B站媒体 CDN 节点分级：正式云镜像优先，家宽/第三方 PCDN 降权垫底。"""
+    host = (urlsplit(url).hostname or "").lower()
+    if not host:
+        return 4
+    if _BILI_PCDN_RE.search(host):
+        return 3
+    if host.startswith("upos-") or ".upos-" in host or "mirror" in host:
+        return 0
+    if host.startswith("cn-") and host.endswith(".bilivideo.com"):
+        return 1
+    return 2
+
+
+def rank_bilibili_cdn_urls(urls: list[str] | tuple[str, ...]) -> list[str]:
+    """去重并按 CDN 质量稳定排序 B站主/备流地址，优先正式高速云镜像并保留全量兜底。"""
+    dedup: list[str] = []
+    seen: set[str] = set()
+    for raw in urls:
+        u = str(raw or "").strip()
+        if u and u not in seen:
+            seen.add(u)
+            dedup.append(u)
+    if len(dedup) <= 1:
+        return dedup
+    indexed = sorted(enumerate(dedup), key=lambda item: (_bilibili_cdn_tier(item[1]), item[0]))
+    return [u for _, u in indexed]
+
+
+def filter_fast_bilibili_mirrors(urls: list[str] | tuple[str, ...]) -> list[str]:
+    """从已排序的镜像列表中筛出非 PCDN 的高速镜像；若全为 PCDN 则保留原列表。"""
+    ranked = rank_bilibili_cdn_urls(urls)
+    fast = [u for u in ranked if _bilibili_cdn_tier(u) < 3]
+    return fast if fast else ranked
+
 
 def _best_audio(formats: list[dict]) -> dict | None:
     """yt-dlp 已按偏好从低到高排序，与原生 ba 选择同一音轨。"""

@@ -14,6 +14,7 @@ public partial class MainWindow
     private double _wheelFrom;
     private double _wheelTarget;
     private double _lastWheelOffset;
+    private TimeSpan _lastWheelFrame = TimeSpan.MinValue;
 
     private void PageScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
@@ -30,7 +31,7 @@ public partial class MainWindow
             StopWheelScroll();
             return;
         }
-        if (!SystemParameters.ClientAreaAnimation) return;
+        if (!DesktopRendering.Animations) return;
 
         var offset = viewer.VerticalOffset;
         var distance = -(e.Delta / 120d) * (lines < 0 ? viewer.ViewportHeight : lines * 16d);
@@ -43,6 +44,8 @@ public partial class MainWindow
             StopWheelScroll();
             return;
         }
+        // 已到达滚动边界时，继续拨动滚轮不重启同一段缓动。
+        if (viewer == _wheelScroller && target == _wheelTarget) return;
 
         if (_wheelScroller != viewer)
         {
@@ -82,6 +85,11 @@ public partial class MainWindow
             StopWheelScroll();
             return;
         }
+        if (e is RenderingEventArgs frame)
+        {
+            if (frame.RenderingTime == _lastWheelFrame) return;
+            _lastWheelFrame = frame.RenderingTime;
+        }
         var progress = Math.Min(1, Stopwatch.GetElapsedTime(_wheelStarted).TotalMilliseconds / 140);
         var target = Math.Min(_wheelTarget, viewer.ScrollableHeight);
         var offset = _wheelFrom + (target - _wheelFrom) * EaseOut.Ease(progress);
@@ -99,6 +107,7 @@ public partial class MainWindow
     {
         if (_wheelScroller is not { } viewer) return;
         _wheelScroller = null;
+        _lastWheelFrame = TimeSpan.MinValue;
         CompositionTarget.Rendering -= RenderWheelScroll;
         viewer.PreviewMouseDown -= StopWheelScrollOnInput;
         viewer.PreviewKeyDown -= StopWheelScrollOnInput;

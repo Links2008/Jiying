@@ -149,7 +149,7 @@
         <Rectangle x:Name="BackgroundVeil" IsHitTestVisible="False" Opacity="0.82">
             <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#2C3033" Offset="0"/><GradientStop Color="#292D30" Offset="0.52"/><GradientStop Color="#25292C" Offset="1"/></LinearGradientBrush></Rectangle.Fill>
         </Rectangle>
-        <Image x:Name="BackgroundImage" Source="/Jiying.Native;component/Assets/etch-bg.jpg" HorizontalAlignment="Left" VerticalAlignment="Top"
+        <Image x:Name="BackgroundImage" HorizontalAlignment="Left" VerticalAlignment="Top"
                Stretch="UniformToFill" Opacity="0.30" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
             <Image.RenderTransform><TransformGroup><ScaleTransform x:Name="BackgroundScale"/><TranslateTransform x:Name="BackgroundTranslate"/></TransformGroup></Image.RenderTransform>
         </Image>
@@ -198,14 +198,14 @@
                             <DockPanel><Viewbox Width="19" Height="19" Margin="0,0,11,0"><Canvas Width="24" Height="24"><Path x:Name="ParseNavIcon" Data="{StaticResource IconLink}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox><TextBlock Text="解析"/><Border x:Name="ParseBadge"/></DockPanel>
                         </Button>
                         <Button x:Name="QueueNav" Style="{StaticResource NavButton}" Tag="queue" Click="Nav_Click" HorizontalContentAlignment="Stretch" AutomationProperties.Name="传输队列">
-                            <Grid Width="172"><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <Viewbox Width="19" Height="19" HorizontalAlignment="Left"><Canvas Width="24" Height="24"><Path x:Name="QueueNavIcon" Data="{StaticResource IconDownload}" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
                                 <TextBlock Grid.Column="1" Text="传输队列" VerticalAlignment="Center"/>
                                 <Border x:Name="QueueBadge" Grid.Column="2" Style="{StaticResource NavCountBadge}" Visibility="Collapsed"><TextBlock x:Name="QueueBadgeText" Text="0" Foreground="{DynamicResource AccentBrush}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
                             </Grid>
                         </Button>
                         <Button x:Name="DoneNav" Style="{StaticResource NavButton}" Tag="done" Click="Nav_Click" HorizontalContentAlignment="Stretch" AutomationProperties.Name="已完成">
-                            <Grid Width="172"><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <Viewbox Width="19" Height="19" HorizontalAlignment="Left"><Canvas Width="24" Height="24"><Path x:Name="DoneNavIcon" Data="{StaticResource IconCheck}" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/></Canvas></Viewbox>
                                 <TextBlock Grid.Column="1" Text="已完成" VerticalAlignment="Center"/>
                                 <Border x:Name="DoneBadge" Grid.Column="2" Style="{StaticResource NavCountBadge}" Visibility="Collapsed"><TextBlock x:Name="DoneBadgeText" Text="0" Foreground="{DynamicResource AccentBrush}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
@@ -232,7 +232,7 @@
             </Border>
 
             <Grid x:Name="BodyGrid" Grid.Column="1">
-                <StackPanel Visibility="Collapsed"><TextBlock x:Name="PageTitle"/><TextBlock x:Name="PageSubtitle"/><Ellipse x:Name="ConnectionDot"/><TextBlock x:Name="ConnectionText"/></StackPanel>
+                <TextBlock x:Name="ConnectionText" Visibility="Collapsed"/>
 
                 <Grid x:Name="PageHost">
                     <Grid x:Name="ParseView">
@@ -246,10 +246,17 @@
                                 <TextBlock x:Name="ParseDescription" Text="粘贴链接，按回车解析。" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" FontSize="15" LineHeight="23.25" LineStackingStrategy="BlockLineHeight" MaxWidth="624" HorizontalAlignment="Left" Margin="0,10,0,26"/>
                                 <Border x:Name="UrlBar" Style="{StaticResource UrlBarStyle}">
                                     <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <Viewbox x:Name="UrlClipboardIcon" Width="18" Height="18" Margin="0,0,12,0"><Canvas Width="24" Height="24"><Path x:Name="UrlClipboardPath" Data="{StaticResource IconClipboard}" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/></Canvas></Viewbox>
                                         <Grid Grid.Column="1"><TextBox x:Name="UrlBox" BorderThickness="0" Background="Transparent" Padding="0" FontSize="13.5" FontFamily="{DynamicResource MonoFont}" VerticalContentAlignment="Center" KeyDown="UrlBox_KeyDown" TextChanged="UrlBox_TextChanged"/><TextBlock x:Name="UrlPlaceholder" Text="粘贴视频链接，支持哔哩哔哩、YouTube、小红书、抖音、X" Foreground="{DynamicResource MutedBrush}" FontSize="13.5" Margin="0" VerticalAlignment="Center" IsHitTestVisible="False"/></Grid>
-                                        <Button x:Name="ProbeButton" Grid.Column="2" Style="{StaticResource PrimaryButton}" Click="Probe_Click" MinWidth="98" AutomationProperties.Name="解析"><StackPanel Orientation="Horizontal">
+                                        <Button x:Name="ClearUrlButton" Grid.Column="2" Visibility="Collapsed" Click="ClearUrl_Click"
+                                                Style="{StaticResource IconButton}" Width="28" Height="30" MinWidth="0" Padding="0"
+                                                Margin="4,0,7,0" Background="Transparent" BorderBrush="Transparent"
+                                                ToolTip="清除网址" AutomationProperties.Name="清除网址">
+                                            <Viewbox Width="14" Height="14"><Path Data="{StaticResource IconClose}" Stroke="{DynamicResource SecondaryTextBrush}"
+                                                                                  StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Viewbox>
+                                        </Button>
+                                        <Button x:Name="ProbeButton" Grid.Column="3" Style="{StaticResource PrimaryButton}" Click="Probe_Click" MinWidth="98" AutomationProperties.Name="解析"><StackPanel Orientation="Horizontal">
                                             <Grid x:Name="ProbeSpinner" Width="15" Height="15" Margin="0,0,8,0" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
                                                 <Grid.RenderTransform><RotateTransform x:Name="ProbeSpinnerRotate"/></Grid.RenderTransform>
                                                 <Ellipse Stroke="#4D101838" StrokeThickness="2"/>
@@ -358,36 +365,6 @@
                                                 <TextBlock Text="目标语言" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12.5" VerticalAlignment="Center"/>
                                                 <WrapPanel x:Name="LanguagePanel" Grid.Column="1"/>
                                             </Grid>
-                                            <Expander x:Name="SubtitleAdvanced" IsExpanded="False" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,8,0,0" AutomationProperties.Name="字幕高级设置">
-                                                <Expander.Header><TextBlock Text="高级设置 · 模型与接口" FontSize="13"/></Expander.Header>
-                                                <StackPanel>
-<Border x:Name="SpeechModelRow" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,11,0,1"><WrapPanel>
-                                                 <TextBlock Margin="0,0,10,10" Text="识别模型" Width="88" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                                                <ComboBox Margin="0,0,10,10" x:Name="WhisperParseBox" Width="170" SelectedValuePath="Tag" SelectionChanged="ParseConfig_Changed">
-                                                    <ComboBoxItem Tag="tiny">tiny（快/粗）</ComboBoxItem><ComboBoxItem Tag="base">base</ComboBoxItem><ComboBoxItem Tag="small">small（推荐）</ComboBoxItem><ComboBoxItem Tag="medium">medium（慢/准）</ComboBoxItem><ComboBoxItem Tag="large-v3">large-v3（最大/最准）</ComboBoxItem>
-                                                </ComboBox>
-                                            </WrapPanel></Border>
-<Border x:Name="SpeechLanguageRow" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,11,0,1"><WrapPanel>
-                                                <TextBlock Margin="0,0,10,10" Text="源语言" Width="88" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                                                <ComboBox Margin="0,0,10,10" x:Name="SourceLanguageBox" Width="110" SelectedValuePath="Tag" SelectionChanged="UiOption_Changed">
-                                                    <ComboBoxItem Tag="">自动检测</ComboBoxItem><ComboBoxItem Tag="zh">中文</ComboBoxItem><ComboBoxItem Tag="en">英语</ComboBoxItem><ComboBoxItem Tag="ja">日语</ComboBoxItem><ComboBoxItem Tag="ko">韩语</ComboBoxItem><ComboBoxItem Tag="es">西语</ComboBoxItem><ComboBoxItem Tag="fr">法语</ComboBoxItem><ComboBoxItem Tag="de">德语</ComboBoxItem><ComboBoxItem Tag="ru">俄语</ComboBoxItem><ComboBoxItem Tag="pt">葡语</ComboBoxItem><ComboBoxItem Tag="th">泰语</ComboBoxItem><ComboBoxItem Tag="vi">越南语</ComboBoxItem>
-                                                </ComboBox>
-                                            </WrapPanel></Border>
-<Border x:Name="TranslationProviderRow" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,11,0,1" ClipToBounds="True"><WrapPanel>
-                                                 <TextBlock Margin="0,0,10,10" Text="翻译引擎" Width="88" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                                                <ComboBox Margin="0,0,10,10" x:Name="TranslationParseBox" Width="148" SelectedValuePath="Tag" SelectionChanged="ParseConfig_Changed"><ComboBoxItem Tag="null">关闭（仅源语言）</ComboBoxItem><ComboBoxItem Tag="llm">LLM 接口</ComboBoxItem></ComboBox>
-                                                <ComboBox Margin="0,0,10,10" x:Name="LlmVendorParseBox" Width="155" SelectedValuePath="Tag" SelectionChanged="ParseLlmVendor_Changed"><ComboBoxItem Tag="deepseek">deepseek</ComboBoxItem><ComboBoxItem Tag="openai">OpenAI</ComboBoxItem><ComboBoxItem Tag="siliconflow">硅基流动</ComboBoxItem><ComboBoxItem Tag="zhipu">智谱 GLM</ComboBoxItem><ComboBoxItem Tag="custom">自定义</ComboBoxItem></ComboBox>
-                                                <TextBox Margin="0,0,10,10" x:Name="LlmBaseParseBox" Width="210" ToolTip="接口地址" LostFocus="ParseTextConfig_Changed"/><TextBox Margin="0,0,10,10" x:Name="LlmModelParseBox" Width="120" ToolTip="模型名" LostFocus="ParseTextConfig_Changed"/>
-                                            </WrapPanel></Border>
-<Border x:Name="SpeechProviderRow" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,11,0,1"><WrapPanel>
-                                                <TextBlock Margin="0,0,10,10" Text="识别引擎" Width="88" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                                                <ComboBox Margin="0,0,10,10" x:Name="AsrProviderParseBox" Width="175" SelectedValuePath="Tag" SelectionChanged="ParseConfig_Changed"><ComboBoxItem Tag="faster-whisper">本地 faster-whisper</ComboBoxItem><ComboBoxItem Tag="cloud">云端 API</ComboBoxItem></ComboBox>
-                                                <ComboBox Margin="0,0,10,10" x:Name="AsrVendorParseBox" Width="155" SelectedValuePath="Tag" SelectionChanged="ParseAsrVendor_Changed"><ComboBoxItem Tag="openai">OpenAI</ComboBoxItem><ComboBoxItem Tag="siliconflow">硅基流动</ComboBoxItem><ComboBoxItem Tag="zhipu">智谱 GLM</ComboBoxItem><ComboBoxItem Tag="custom">自定义</ComboBoxItem></ComboBox>
-                                                <TextBox Margin="0,0,10,10" x:Name="AsrBaseParseBox" Width="210" ToolTip="接口地址" LostFocus="ParseTextConfig_Changed"/><TextBox Margin="0,0,10,10" x:Name="AsrModelParseBox" Width="120" ToolTip="模型名" LostFocus="ParseTextConfig_Changed"/>
-                                            </WrapPanel></Border>
-                                             <TextBlock x:Name="SubtitleOptionsHint" Text="接口凭证在「设置」中配置。" Style="{StaticResource Caption}" Margin="0,8,0,0"/>
-                                                </StackPanel>
-                                            </Expander>
                                              </StackPanel>
 
                                     <Border x:Name="BurnCard" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0" Margin="0,14,0,0" Visibility="Collapsed" ClipToBounds="True">
@@ -395,29 +372,11 @@
                                             <WrapPanel>
                                                  <TextBlock Text="字幕输出" Width="88" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,10,10"/>
                                                  <ComboBox x:Name="SubtitleOutputBox" Width="230" SelectedValuePath="Tag" SelectedIndex="0" AutomationProperties.Name="字幕输出方式" SelectionChanged="BurnOption_Changed" Margin="0,0,10,10"><ComboBoxItem Tag="softmux">内嵌软字幕（推荐）</ComboBoxItem><ComboBoxItem Tag="burn">硬字幕烧录（较慢）</ComboBoxItem></ComboBox>
-                                                 <CheckBox x:Name="PersonNotesCheck" Content="右上角英文人名注释" Visibility="Collapsed"
-                                                           Click="PersonNotes_Changed" VerticalAlignment="Center" Margin="0,0,10,10"
-                                                           ToolTip="识别对白及画面名牌。软字幕封装为 MKV 样式轨，硬字幕烧进画面。"/>
+                                                 <CheckBox x:Name="BilingualCheck" Content="双语上下两行" Visibility="Collapsed"
+                                                           Click="BurnOption_Changed" VerticalAlignment="Center" Margin="0,0,10,10"/>
                                              </WrapPanel>
                                              <TextBlock x:Name="SubtitleOutputHint" Text="字幕内嵌到视频，可关闭或切换；不重新编码画面，同时保留 SRT 文件。" TextWrapping="Wrap" Style="{StaticResource Caption}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,8"/>
-                                             <StackPanel x:Name="BurnSettingsPanel" ClipToBounds="True">
-                                             <WrapPanel>
-                                                 <CheckBox x:Name="BilingualCheck" Content="中英双语上下" FontSize="12" VerticalAlignment="Center" Click="BurnOption_Changed" Margin="0,0,10,10"/>
-                                                <ComboBox x:Name="FontNameBox" DropDownOpened="FontNameBox_DropDownOpened" Width="210" MaxDropDownHeight="300" IsTextSearchEnabled="True" Margin="0,0,8,8" SelectedValuePath="Tag" SelectionChanged="BurnStyle_Changed" ToolTip="内置思源黑体和本机已安装字体，无需额外下载" AutomationProperties.Name="字幕字体"><ComboBoxItem Tag="Noto Sans CJK SC">思源黑体 简体</ComboBoxItem><ComboBoxItem Tag="Microsoft YaHei">微软雅黑</ComboBoxItem><ComboBoxItem Tag="SimHei">黑体</ComboBoxItem><ComboBoxItem Tag="SimSun">宋体</ComboBoxItem><ComboBoxItem Tag="KaiTi">楷体</ComboBoxItem><ComboBoxItem Tag="Arial">Arial</ComboBoxItem></ComboBox>
-                                                <Grid Width="130" Margin="0,0,8,8"><TextBox x:Name="FontSearchBox" TextChanged="FontSearch_TextChanged" AutomationProperties.Name="筛选字幕字体" ToolTip="输入中文或英文字体名，筛选旁边的字体列表"/><TextBlock x:Name="FontSearchPlaceholder" Text="筛选字体" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0" IsHitTestVisible="False"/></Grid>
-                                                <ComboBox x:Name="FontSizeBox" Width="100" Margin="0,0,8,8" SelectedValuePath="Tag" SelectionChanged="BurnStyle_Changed"><ComboBoxItem Tag="14">14 号</ComboBoxItem><ComboBoxItem Tag="18">18 号</ComboBoxItem><ComboBoxItem Tag="24">24 号</ComboBoxItem><ComboBoxItem Tag="32">32 号</ComboBoxItem><ComboBoxItem Tag="44">44 号</ComboBoxItem></ComboBox>
-                                                 <ComboBox x:Name="SubtitlePositionBox" Width="120" Margin="0,0,8,8" SelectedValuePath="Tag" SelectionChanged="BurnStyle_Changed"><ComboBoxItem Tag="bottom">底部居中</ComboBoxItem><ComboBoxItem Tag="middle">画面中部</ComboBoxItem><ComboBoxItem Tag="top">顶部居中</ComboBoxItem></ComboBox>
-                                                 <Button Content="还原位置" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,8" Click="ResetSubtitlePosition_Click" AutomationProperties.Name="还原字幕默认位置"/>
-                                             </WrapPanel>
-                                             <WrapPanel Margin="0,5,0,0">
-                                                 <TextBlock Text="字幕颜色" Width="125" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                                                 <ComboBox x:Name="SubtitleColorBox" Width="120" Margin="0,0,8,0" SelectedValuePath="Tag" SelectionChanged="BurnStyle_Changed"><ComboBoxItem Tag="#FFFFFF">白色</ComboBoxItem><ComboBoxItem Tag="#FFD54F">金色</ComboBoxItem><ComboBoxItem Tag="#78D5FF">浅蓝</ComboBoxItem><ComboBoxItem Tag="#92E6A7">薄荷绿</ComboBoxItem><ComboBoxItem Tag="#FF9CB4">浅粉</ComboBoxItem><ComboBoxItem Tag="custom">自定义</ComboBoxItem></ComboBox>
-                                                 <TextBox x:Name="SubtitleCustomColorBox" Width="105" Text="#FFFFFF" MaxLength="7" LostFocus="BurnColor_LostFocus" ToolTip="输入 #RRGGBB 十六进制色值" Visibility="Collapsed"/>
-                                             </WrapPanel>
-                                             <Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="125"/><ColumnDefinition Width="220"/><ColumnDefinition Width="45"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="垂直偏移" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/><Slider x:Name="VerticalOffsetSlider" Grid.Column="1" Minimum="-120" Maximum="120" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="VerticalOffsetSlider_ValueChanged" AutomationProperties.Name="字幕垂直偏移"/><TextBlock x:Name="VerticalOffsetValue" Grid.Column="2" Text="0" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Grid.Column="3" Text="负值向上，正值向下" Style="{StaticResource Caption}" VerticalAlignment="Center"/></Grid>
-                                             <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="125"/><ColumnDefinition Width="220"/><ColumnDefinition Width="45"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="黑色描边" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/><Slider x:Name="OutlineSlider" Grid.Column="1" Minimum="0" Maximum="8" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="OutlineSlider_ValueChanged"/><TextBlock x:Name="OutlineValue" Grid.Column="2" Text="1" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Grid.Column="3" Text="0 = 无描边，预览会实时刷新" Style="{StaticResource Caption}" VerticalAlignment="Center"/></Grid>
-                                              <Grid Margin="0,14,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="125"/><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="效果预览" Foreground="{DynamicResource MutedBrush}"/><Border x:Name="SubtitlePreviewSurface" Grid.Column="1" Width="250" Height="141" Background="#101722" CornerRadius="8" ClipToBounds="True" Cursor="SizeAll" ToolTip="按住鼠标拖动，调整字幕位置" PreviewMouseLeftButtonDown="SubtitlePreview_MouseDown" PreviewMouseMove="SubtitlePreview_MouseMove" PreviewMouseLeftButtonUp="SubtitlePreview_MouseUp" LostMouseCapture="SubtitlePreview_LostCapture"><Grid><TextBlock Text="字幕预览" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/><Image x:Name="SubtitlePreviewImage" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/><Canvas x:Name="SubtitleDragOverlay" IsHitTestVisible="False"><Ellipse x:Name="SubtitleDragMarker" Width="14" Height="14" Fill="{DynamicResource AccentSoftBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Visibility="Collapsed"/></Canvas></Grid></Border><TextBlock Grid.Column="2" Text="拖动画面选择字幕位置；软字幕外观由播放器决定。" Style="{StaticResource Caption}" Margin="14,0,0,0" TextWrapping="Wrap"/></Grid>
-                                             </StackPanel>
+                                             <Button x:Name="SubtitleStyleShortcut" Content="字幕样式与预览" HorizontalAlignment="Left" Style="{StaticResource GhostButton}" Click="SubtitleStyleShortcut_Click"/>
                                         </StackPanel>
                                     </Border>
                                         </StackPanel>
@@ -462,7 +421,7 @@
                     </Grid>
 
                     <Grid x:Name="DoneView" Visibility="Collapsed">
-                            <ListView Template="{StaticResource TaskPageList}" Padding="40,0" x:Name="DoneList" Background="Transparent" BorderThickness="0"
+                            <ListView Template="{StaticResource TaskPageList}" Padding="40,0" x:Name="DoneList" ScrollViewer.ScrollChanged="DoneList_ScrollChanged" Background="Transparent" BorderThickness="0"
                                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
                                       VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                                       PreviewMouseWheel="PageScroll_PreviewMouseWheel">
@@ -472,6 +431,9 @@
                                             <DockPanel x:Name="DoneHeader" Margin="0,0,0,15" LastChildFill="False"><TextBlock x:Name="DoneCountText" Text="共 0 条记录" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/><Button DockPanel.Dock="Right" Style="{StaticResource DangerButton}" Click="ClearDone_Click" AutomationProperties.Name="清空记录"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Margin="0,0,7,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource IconTrash}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox><TextBlock Text="清空记录" VerticalAlignment="Center"/></StackPanel></Button></DockPanel>
                                         </ListViewItem>
                                         <CollectionContainer x:Name="DoneTaskItems"/>
+                                        <ListViewItem Focusable="False" HorizontalContentAlignment="Center" Visibility="{Binding Visibility, ElementName=LoadHistoryButton}">
+                                            <Button x:Name="LoadHistoryButton" Style="{StaticResource GhostButton}" Visibility="Collapsed" Click="LoadHistory_Click" Content="加载更多" Margin="0,4,0,14"/>
+                                        </ListViewItem>
                                         <ListViewItem x:Name="DoneFooter" Focusable="False" IsHitTestVisible="False"/>
                                     </CompositeCollection>
                                 </ListView.ItemsSource>
@@ -485,6 +447,10 @@
                                                     <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding StatusText}" Foreground="{DynamicResource AccentBrush}" Margin="12,0,0,0"/><TextBlock Text="{Binding DisplayTitle}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/></DockPanel>
                                                     <TextBlock Text="{Binding OutputMeta}" Style="{StaticResource Caption}" FontFamily="{DynamicResource MonoFont}" Margin="0,5,0,0"/>
                                                     <TextBlock Text="{Binding ErrorText}" Foreground="#FF9CA8" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                                    <Button Content="只补字幕" Tag="{Binding Id}" Click="RetrySubtitles_Click"
+                                                            Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                                            Visibility="{Binding CanRetrySubtitles, Converter={StaticResource BoolToVisibility}}"
+                                                            AutomationProperties.Name="只补字幕"/>
                                                     <ItemsControl ItemsSource="{Binding EditableSubtitles}" Margin="0,10,0,0" Visibility="{Binding HasEditableSubtitles, Converter={StaticResource BoolToVisibility}}">
                                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                         <ItemsControl.ItemTemplate>
@@ -532,19 +498,207 @@
                                     </StackPanel>
                                 </Border>
 
+                                <Expander x:Name="SubtitleAppearanceGroup" Style="{StaticResource SettingsGroupExpander}" FontSize="15"
+                                          AutomationProperties.Name="字幕样式与预览">
+                                    <Expander.Header>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Viewbox Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                <Path Data="{StaticResource IconLanguage}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                            </Viewbox>
+                                            <TextBlock Text="字幕样式与预览" FontWeight="Medium"/>
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <Border Style="{StaticResource SettingsGroupBody}">
+                                        <StackPanel x:Name="SubtitleStyleEditor" IsVisibleChanged="SubtitleStyleEditor_IsVisibleChanged" TextElement.FontSize="13">
+                                        <WrapPanel Margin="0,6,0,2">
+                                            <StackPanel Width="312" Margin="0,0,16,12" VerticalAlignment="Center">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                                                    <TextBlock x:Name="SubtitleSizeLabel" Text="上行字号" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                                    <Slider x:Name="FontSizeSlider" Grid.Column="1" Minimum="8" Maximum="35" Value="18" TickFrequency="1" SmallChange="1"
+                                                            IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="SubtitleAppearanceSlider_ValueChanged"
+                                                            AutomationProperties.LabeledBy="{Binding ElementName=SubtitleSizeLabel}"/>
+                                                    <TextBlock x:Name="SubtitleSizeValue" Grid.Column="2" Text="18 号" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <Grid x:Name="BilingualBottomSizeRow" Margin="0,7,0,0">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="下行字号" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                                    <Slider x:Name="BilingualBottomSizeSlider" Grid.Column="1" Minimum="0" Maximum="35" TickFrequency="1" SmallChange="1"
+                                                            IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="SubtitleAppearanceSlider_ValueChanged"
+                                                            AutomationProperties.Name="双语下行字号" ToolTip="拉到最左侧恢复自动比例。"/>
+                                                    <TextBlock x:Name="BilingualBottomSizeValue" Grid.Column="2" Text="自动" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <Grid Margin="0,7,0,0">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="底板颜色" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="SubtitleBackgroundColorBox" Grid.Column="1" Width="124" HorizontalAlignment="Left"
+                                                              SelectedValuePath="Tag" SelectionChanged="BurnStyle_Changed" AutomationProperties.Name="字幕底板颜色">
+                                                        <ComboBoxItem Tag="black">黑色</ComboBoxItem><ComboBoxItem Tag="white">白色</ComboBoxItem>
+                                                    </ComboBox>
+                                                </Grid>
+                                                <Grid x:Name="SubtitleBackgroundRow" Margin="0,7,0,0">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="底板不透明度" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                                    <Slider x:Name="SubtitleBackgroundSlider" Grid.Column="1" Minimum="0" Maximum="100" TickFrequency="1" SmallChange="1"
+                                                            IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="SubtitleBackgroundSlider_ValueChanged"
+                                                            AutomationProperties.Name="底板不透明度" ToolTip="0% 隐藏底板，数值越高，画面透过底板越少。"/>
+                                                    <TextBlock x:Name="SubtitleBackgroundValue" Grid.Column="2" Text="0%" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <ComboBox x:Name="SubtitlePositionBox" Visibility="Collapsed" IsTabStop="False"
+                                                          SelectedValuePath="Tag" SelectionChanged="BurnStyle_Changed">
+                                                    <ComboBoxItem Tag="top">顶部</ComboBoxItem><ComboBoxItem Tag="middle">中部</ComboBoxItem><ComboBoxItem Tag="bottom">底部</ComboBoxItem>
+                                                </ComboBox>
+                                                <Grid Margin="0,9,0,0">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="字幕位置" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Top" Margin="0,8,0,0"/>
+                                                    <StackPanel Grid.Column="1">
+                                                        <Slider x:Name="SubtitlePositionSlider" Minimum="0" Maximum="2" TickFrequency="1" SmallChange="1" LargeChange="1"
+                                                                IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
+                                                                Value="{Binding SelectedIndex, ElementName=SubtitlePositionBox, Mode=TwoWay}"
+                                                                AutomationProperties.Name="字幕位置，顶部、中部、底部"/>
+                                                        <Grid Margin="0,0,0,2">
+                                                            <TextBlock Text="顶部" Style="{StaticResource Caption}"/>
+                                                            <TextBlock Text="中部" Style="{StaticResource Caption}" HorizontalAlignment="Center"/>
+                                                            <TextBlock Text="底部" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,7,0,0">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="垂直微调" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                                    <Slider x:Name="VerticalOffsetSlider" Grid.Column="1" Minimum="-120" Maximum="120" TickFrequency="1" SmallChange="1" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True"
+                                                            ValueChanged="VerticalOffsetSlider_ValueChanged" AutomationProperties.Name="字幕垂直偏移" ToolTip="负值向上，正值向下。"/>
+                                                    <TextBlock x:Name="VerticalOffsetValue" Grid.Column="2" Text="0" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <Button Content="还原位置" Style="{StaticResource GhostButton}" Margin="0,5,0,0" HorizontalAlignment="Left" Click="ResetSubtitlePosition_Click" AutomationProperties.Name="还原字幕默认位置"/>
+                                            </StackPanel>
+                                            <StackPanel Width="320" Margin="0,0,0,12">
+                                                <Grid Margin="0,0,0,7">
+                                                    <TextBlock Text="效果预览" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12.5" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="SubtitleAspectBox" Width="126" Height="30" SelectedIndex="0"
+                                                              HorizontalAlignment="Center" SelectedValuePath="Tag"
+                                                              SelectionChanged="SubtitleAspect_Changed" AutomationProperties.Name="字幕预览画幅">
+                                                        <ComboBoxItem Tag="auto">跟随视频</ComboBoxItem>
+                                                        <ComboBoxItem Tag="wide">横屏 16:9</ComboBoxItem>
+                                                        <ComboBoxItem Tag="square">方形 1:1</ComboBoxItem>
+                                                        <ComboBoxItem Tag="tall">竖屏 9:16</ComboBoxItem>
+                                                    </ComboBox>
+                                                    <CheckBox x:Name="SubtitlePreviewBilingualCheck" Content="双语" IsChecked="True" Click="SubtitlePreviewBilingual_Click" HorizontalAlignment="Right" AutomationProperties.Name="预览双语字幕"/>
+                                                </Grid>
+                                                <Border x:Name="SubtitlePreviewSurface" Width="320" Height="180" Background="#101722" CornerRadius="12"
+                                                        ClipToBounds="True" Cursor="SizeAll" ToolTip="按住鼠标拖动，调整字幕位置"
+                                                        PreviewMouseLeftButtonDown="SubtitlePreview_MouseDown" PreviewMouseMove="SubtitlePreview_MouseMove"
+                                                        PreviewMouseLeftButtonUp="SubtitlePreview_MouseUp" LostMouseCapture="SubtitlePreview_LostCapture">
+                                                    <Grid>
+                                                        <Grid.Clip><RectangleGeometry x:Name="SubtitlePreviewClip" Rect="0,0,320,180" RadiusX="12" RadiusY="12"/></Grid.Clip>
+                                                        <Viewbox Stretch="Fill" IsHitTestVisible="False">
+                                                            <Grid x:Name="SubtitlePreviewCanvas" Width="640" Height="360">
+                                                                <Image Source="/Jiying.Native;component/Assets/subtitle-forest.jpg" Stretch="UniformToFill"/>
+                                                                <Grid x:Name="SubtitleFrostBackdrop" Visibility="Collapsed">
+                                                                    <Grid.Clip><RectangleGeometry x:Name="SubtitleFrostBounds"/></Grid.Clip>
+                                                                    <Image Source="/Jiying.Native;component/Assets/subtitle-forest.jpg" Stretch="UniformToFill">
+                                                                        <Image.Effect><BlurEffect Radius="13" RenderingBias="Performance"/></Image.Effect>
+                                                                        <Image.CacheMode><BitmapCache/></Image.CacheMode>
+                                                                    </Image>
+                                                                </Grid>
+                                                                <Canvas>
+                                                                    <Border x:Name="SubtitlePreviewPlate" BorderThickness="1"/>
+                                                                    <Canvas x:Name="SubtitlePreviewGlyphs" Width="640" Height="360">
+                                                                        <Path x:Name="SubtitlePreviewOutline" Stroke="Black" StrokeLineJoin="Round"/>
+                                                                        <Path x:Name="SubtitlePreviewUpper"/>
+                                                                        <Path x:Name="SubtitlePreviewLower"/>
+                                                                    </Canvas>
+                                                                </Canvas>
+                                                            </Grid>
+                                                        </Viewbox>
+                                                        <Canvas x:Name="SubtitleDragOverlay" IsHitTestVisible="False">
+                                                            <Ellipse x:Name="SubtitleDragMarker" Width="14" Height="14" Fill="{DynamicResource AccentSoftBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Visibility="Collapsed"/>
+                                                        </Canvas>
+                                                    </Grid>
+                                                </Border>
+                                            </StackPanel>
+                                        </WrapPanel>
+                                        <Expander x:Name="SubtitleAppearanceDetails" Header="更多字幕样式" Style="{StaticResource SettingsDetailExpander}"
+                                                  IsExpanded="False" Margin="0,0,0,3" AutomationProperties.Name="更多字幕样式">
+                                            <StackPanel HorizontalAlignment="Stretch" Margin="0,5,0,0">
+                                                <WrapPanel>
+                                                    <TextBlock Text="字体" Width="86" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                                                    <ComboBox x:Name="FontNameBox" DropDownOpened="FontNameBox_DropDownOpened" Width="180" MaxDropDownHeight="300"
+                                                              IsTextSearchEnabled="True" Margin="0,0,8,8" SelectedValuePath="Tag" SelectionChanged="BurnStyle_Changed"
+                                                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                                              ToolTip="内置思源黑体和本机已安装字体，无需额外下载" AutomationProperties.Name="字幕字体">
+                                                        <ComboBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ComboBox.ItemsPanel>
+                                                        <ComboBoxItem Tag="Noto Sans CJK SC">思源黑体 简体</ComboBoxItem><ComboBoxItem Tag="Microsoft YaHei">微软雅黑</ComboBoxItem><ComboBoxItem Tag="SimHei">黑体</ComboBoxItem><ComboBoxItem Tag="SimSun">宋体</ComboBoxItem><ComboBoxItem Tag="KaiTi">楷体</ComboBoxItem><ComboBoxItem Tag="Arial">Arial</ComboBoxItem>
+                                                    </ComboBox>
+                                                    <Grid Width="130" Margin="0,0,0,8">
+                                                        <TextBox x:Name="FontSearchBox" TextChanged="FontSearch_TextChanged" AutomationProperties.Name="筛选字幕字体" ToolTip="输入中文或英文字体名，筛选旁边的字体列表"/>
+                                                        <TextBlock x:Name="FontSearchPlaceholder" Text="筛选字体" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0" IsHitTestVisible="False"/>
+                                                    </Grid>
+                                                </WrapPanel>
+                                                <WrapPanel x:Name="BilingualLayoutRow" Margin="0,0,0,8">
+                                                    <TextBlock Text="双语顺序" Width="86" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="BilingualOrderBox" Width="180" SelectedValuePath="Tag" SelectionChanged="BurnStyle_Changed" AutomationProperties.Name="双语字幕顺序">
+                                                        <ComboBoxItem Tag="zh_first">中文在上</ComboBoxItem><ComboBoxItem Tag="zh_last">中文在下</ComboBoxItem>
+                                                    </ComboBox>
+                                                </WrapPanel>
+                                                <WrapPanel Margin="0,0,0,8">
+                                                    <TextBlock x:Name="SubtitleColorLabel" Text="上行颜色" Width="86" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="SubtitleColorBox" Width="124" Margin="0,0,8,0" SelectedValuePath="Tag" SelectionChanged="BurnStyle_Changed"
+                                                              AutomationProperties.LabeledBy="{Binding ElementName=SubtitleColorLabel}">
+                                                        <ComboBoxItem Tag="#FFFFFF">白色</ComboBoxItem><ComboBoxItem Tag="#FFD54F">金色</ComboBoxItem><ComboBoxItem Tag="#78D5FF">浅蓝</ComboBoxItem><ComboBoxItem Tag="#92E6A7">薄荷绿</ComboBoxItem><ComboBoxItem Tag="#FF9CB4">浅粉</ComboBoxItem><ComboBoxItem Tag="custom">自定义</ComboBoxItem>
+                                                    </ComboBox>
+                                                    <TextBox x:Name="SubtitleCustomColorBox" Width="105" Text="#FFFFFF" MaxLength="7" LostFocus="BurnColor_LostFocus"
+                                                             ToolTip="输入 #RRGGBB 十六进制色值" Visibility="Collapsed" AutomationProperties.Name="自定义字幕颜色"/>
+                                                </WrapPanel>
+                                                <WrapPanel x:Name="BilingualColorRow" Margin="0,0,0,8">
+                                                    <TextBlock Text="下行颜色" Width="86" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="BilingualBottomColorBox" Width="124" Margin="0,0,8,0" SelectedValuePath="Tag"
+                                                              SelectionChanged="BurnStyle_Changed" AutomationProperties.Name="双语下行颜色">
+                                                        <ComboBoxItem Tag="">跟随上行</ComboBoxItem><ComboBoxItem Tag="#FFFFFF">白色</ComboBoxItem><ComboBoxItem Tag="#FFD54F">金色</ComboBoxItem><ComboBoxItem Tag="#78D5FF">浅蓝</ComboBoxItem><ComboBoxItem Tag="#92E6A7">薄荷绿</ComboBoxItem><ComboBoxItem Tag="#FF9CB4">浅粉</ComboBoxItem><ComboBoxItem Tag="custom">自定义</ComboBoxItem>
+                                                    </ComboBox>
+                                                    <TextBox x:Name="BilingualBottomCustomColorBox" Width="105" Text="#FFFFFF" MaxLength="7" LostFocus="BurnColor_LostFocus"
+                                                             ToolTip="输入 #RRGGBB 十六进制色值" Visibility="Collapsed" AutomationProperties.Name="自定义下行颜色"/>
+                                                </WrapPanel>
+                                                <Grid Width="312" HorizontalAlignment="Left" Margin="0,6,0,0">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="黑色描边" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                                    <Slider x:Name="OutlineSlider" Grid.Column="1" Minimum="0" Maximum="8" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                            ValueChanged="OutlineSlider_ValueChanged" AutomationProperties.Name="字幕黑色描边" ToolTip="0 表示无描边。"/>
+                                                    <TextBlock x:Name="OutlineValue" Grid.Column="2" Text="1" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Expander>
+                                        </StackPanel>
+                                    </Border>
+                                </Expander>
+
                                 <Expander x:Name="SpeechSettings" Style="{StaticResource SettingsGroupExpander}" IsExpanded="False" FontSize="15" AutomationProperties.Name="语音与翻译设置">
                                     <Expander.Header><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Viewbox Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center"><Path Data="{StaticResource IconLanguage}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Viewbox><StackPanel Grid.Column="1"><TextBlock Text="语音与翻译" FontWeight="Medium"/><TextBlock x:Name="SpeechSettingsSummary" Text="本地离线 · small · 翻译关闭" Style="{StaticResource Caption}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0"/></StackPanel></Grid></Expander.Header>
                                     <StackPanel>
                                 <Border Style="{StaticResource SettingsGroupBody}">
                                     <StackPanel>
                                         <TextBlock Text="语音识别" Style="{StaticResource SettingHeading}"/>
-                                        <Grid Style="{StaticResource SettingRow}"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="识别方式" Style="{StaticResource SettingLabel}"/><TextBlock Text="本地离线模型 / 云端 ASR 接口" Style="{StaticResource Caption}" Margin="0,2,0,0"/></StackPanel><ComboBox x:Name="AsrProviderSettingsBox" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="SettingsConfig_Changed"><ComboBoxItem Tag="faster-whisper">本地离线</ComboBoxItem><ComboBoxItem Tag="cloud">云端 API</ComboBoxItem></ComboBox></Grid>
+                                        <Grid Style="{StaticResource SettingRow}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="源语言" Style="{StaticResource SettingLabel}" VerticalAlignment="Center"/>
+                                            <ComboBox x:Name="SourceLanguageBox" Width="160" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="UiOption_Changed">
+                                                    <ComboBoxItem Tag="">自动检测</ComboBoxItem><ComboBoxItem Tag="zh">中文</ComboBoxItem><ComboBoxItem Tag="en">英语</ComboBoxItem><ComboBoxItem Tag="ja">日语</ComboBoxItem><ComboBoxItem Tag="ko">韩语</ComboBoxItem><ComboBoxItem Tag="es">西语</ComboBoxItem><ComboBoxItem Tag="fr">法语</ComboBoxItem><ComboBoxItem Tag="de">德语</ComboBoxItem><ComboBoxItem Tag="ru">俄语</ComboBoxItem><ComboBoxItem Tag="pt">葡语</ComboBoxItem><ComboBoxItem Tag="th">泰语</ComboBoxItem><ComboBoxItem Tag="vi">越南语</ComboBoxItem>
+                                                </ComboBox>
+                                        </Grid>
+                                        <Grid Style="{StaticResource SettingRow}"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="识别方式" Style="{StaticResource SettingLabel}"/><TextBlock Text="本地离线或通过在线接口听写字幕" Style="{StaticResource Caption}" Margin="0,2,0,0"/></StackPanel><ComboBox x:Name="AsrProviderSettingsBox" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="SettingsConfig_Changed"><ComboBoxItem Tag="faster-whisper">本地离线</ComboBoxItem><ComboBoxItem Tag="cloud">在线 API 听写</ComboBoxItem></ComboBox></Grid>
                                         <Grid x:Name="WhisperSettingsRow" Style="{StaticResource SettingRow}">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
                                             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                             <StackPanel Margin="0,0,16,0"><TextBlock Text="识别模型" Style="{StaticResource SettingLabel}"/><TextBlock Text="首次使用时下载；已有模型可继续使用" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
                                             <Button x:Name="DownloadWhisperButton" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource GhostButton}" Content="下载模型" Click="DownloadWhisper_Click" Margin="0,0,12,0"/>
-                                            <ComboBox x:Name="WhisperSettingsBox" Grid.Column="2" VerticalAlignment="Center" SelectedValuePath="Tag" SelectionChanged="WhisperModel_Changed"><ComboBoxItem Tag="tiny">tiny（最快）</ComboBoxItem><ComboBoxItem Tag="base">base（轻量）</ComboBoxItem><ComboBoxItem Tag="small">small（均衡）</ComboBoxItem><ComboBoxItem Tag="medium">medium（较准确）</ComboBoxItem><ComboBoxItem Tag="large-v3">large-v3（最准确）</ComboBoxItem></ComboBox>
+                                            <ComboBox x:Name="WhisperSettingsBox" Grid.Column="2" VerticalAlignment="Center" SelectedValuePath="Tag" SelectionChanged="WhisperModel_Changed">
+                                                <ComboBoxItem Tag="tiny">tiny（最快）</ComboBoxItem>
+                                                <ComboBoxItem Tag="base">base（轻量）</ComboBoxItem>
+                                                <ComboBoxItem Tag="small">small（均衡）</ComboBoxItem>
+                                                <ComboBoxItem Tag="medium">medium（较准确）</ComboBoxItem>
+                                                <ComboBoxItem Tag="large-v3-turbo">Turbo（快速精校）</ComboBoxItem>
+                                                <ComboBoxItem Tag="large-v3">large-v3（精细识别）</ComboBoxItem>
+                                            </ComboBox>
                                             <StackPanel Grid.Row="1" Grid.ColumnSpan="2" VerticalAlignment="Center" Margin="0,8,16,0"><TextBlock x:Name="WhisperStatusText" Style="{StaticResource Caption}" TextWrapping="Wrap" Foreground="{DynamicResource AccentBrush}"/><ProgressBar x:Name="WhisperProgress" Height="5" Maximum="100" Visibility="Collapsed" Margin="0,6,0,0"/></StackPanel>
                                         </Grid>
                                         <Expander x:Name="GpuAdvancedSettings" Header="可选 · NVIDIA GPU 加速">
@@ -552,20 +706,40 @@
                                         </Expander>
                                         <StackPanel x:Name="AsrCloudSettings" Visibility="Collapsed">
                                             <Grid Style="{StaticResource SettingRow}"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="识别厂商" Style="{StaticResource SettingLabel}"/><TextBlock Text="选择后自动填入接口地址与模型" Style="{StaticResource Caption}" Margin="0,2,0,0"/></StackPanel><ComboBox x:Name="AsrVendorSettingsBox" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="SettingsAsrVendor_Changed"><ComboBoxItem Tag="openai">OpenAI</ComboBoxItem><ComboBoxItem Tag="siliconflow">硅基流动</ComboBoxItem><ComboBoxItem Tag="zhipu">智谱 GLM</ComboBoxItem><ComboBoxItem Tag="custom">自定义</ComboBoxItem></ComboBox></Grid>
-                                            <Grid Style="{StaticResource SettingRow}"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions><TextBlock Text="识别凭证" Style="{StaticResource SettingLabel}"/><PasswordBox x:Name="AsrKeySettingsBox" Grid.Column="1" ToolTip="API Key，留空保持现有值" LostFocus="SettingsTextConfig_Changed"/></Grid>
-                                            <Expander Header="接口与模型">
+                                            <Grid Style="{StaticResource SettingRow}"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                                <TextBlock Text="识别凭证" Style="{StaticResource SettingLabel}"/>
+                                                <TextBlock x:Name="AsrKeyHint" Text="请填写当前服务的密钥" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                            </StackPanel><PasswordBox x:Name="AsrKeySettingsBox" PasswordChanged="AsrInput_Changed" Grid.Column="1" ToolTip="API Key，留空保持现有值" LostFocus="SettingsTextConfig_Changed"/></Grid>
+                                            <Expander x:Name="AsrDetails" Header="接口与模型">
                                                 <Grid Margin="0,6,0,8">
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                                                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="12"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                                     <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                                                         <TextBlock Text="接口地址" Style="{StaticResource SettingLabel}"/>
-                                                        <TextBlock Text="OpenAI 兼容的 /audio/transcriptions 接口" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                        <TextBlock Text="可填根地址或完整的 /audio/transcriptions 地址" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                                     </StackPanel>
-                                                    <TextBox x:Name="AsrBaseSettingsBox" Grid.Column="1" Padding="12,0" ToolTip="接口地址" LostFocus="SettingsTextConfig_Changed"/>
+                                                    <TextBox x:Name="AsrBaseSettingsBox" TextChanged="AsrInput_Changed" Grid.Column="1" Padding="12,0" ToolTip="接口地址" LostFocus="SettingsTextConfig_Changed"/>
                                                     <TextBlock Grid.Row="2" Text="模型" Style="{StaticResource SettingLabel}" VerticalAlignment="Center"/>
-                                                    <TextBox x:Name="AsrModelSettingsBox" Grid.Row="2" Grid.Column="1" Padding="12,0" ToolTip="模型名" LostFocus="SettingsTextConfig_Changed"/>
+                                                    <TextBox x:Name="AsrModelSettingsBox" TextChanged="AsrInput_Changed" Grid.Row="2" Grid.Column="1" Padding="12,0" ToolTip="模型名" LostFocus="SettingsTextConfig_Changed"/>
                                                 </Grid>
                                             </Expander>
+                                            <Grid x:Name="AsrPromptRow" Style="{StaticResource SettingRow}" Visibility="Collapsed">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="听写提示（可选）" Style="{StaticResource SettingLabel}"/>
+                                                    <TextBlock Text="填写人名、品牌或专业术语，随音频发送" Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                                <TextBox x:Name="AsrPromptSettingsBox" Grid.Column="1" Padding="12,0" MaxLength="500" LostFocus="SettingsTextConfig_Changed" ToolTip="例如：即影、英伟达、张晓明"/>
+                                            </Grid>
+                                            <Grid Margin="0,12,0,18">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,22,0" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="AsrModeHint" Style="{StaticResource Caption}" TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                    <TextBlock Text="测试只发送 1 秒静音，服务商可能计费。" Style="{StaticResource Caption}" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                                                    <TextBlock x:Name="AsrTestStatus" Style="{StaticResource Caption}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,5,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                                </StackPanel>
+                                                <Button x:Name="AsrTestButton" Grid.Column="1" Style="{StaticResource GhostButton}" Content="测试听写接口" VerticalAlignment="Center" Click="TestAsr_Click"/>
+                                            </Grid>
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
@@ -628,7 +802,6 @@
             </Grid>
         </Grid>
 
-        <Image x:Name="ThemeTransitionLayer" Panel.ZIndex="200" Stretch="Fill" Visibility="Collapsed" IsHitTestVisible="False"/>
         <Border x:Name="WindowDragSurface" Panel.ZIndex="35" Height="48" VerticalAlignment="Top" Background="#01000000" IsHitTestVisible="False"/>
 
         <StackPanel x:Name="WindowControls" Panel.ZIndex="160" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,16,0" MouseEnter="WindowControls_MouseEnter" MouseLeave="WindowControls_MouseLeave" shell:WindowChrome.IsHitTestVisibleInChrome="True">
@@ -648,28 +821,81 @@
         <Grid x:Name="ModalOverlay" Panel.ZIndex="120" Visibility="Collapsed" Background="#8C06090E">
             <Grid.Resources><SolidColorBrush x:Key="CardBrush" Color="#FF20252E"/></Grid.Resources>
 
-            <Border x:Name="SubtitleDialog" Visibility="Collapsed" Width="940" MaxHeight="650" Margin="24"
-                    MaxWidth="{Binding ActualWidth, ElementName=ModalOverlay}" Background="{DynamicResource DialogBrush}" Style="{StaticResource SectionCard}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22">
+            <Border x:Name="SubtitleDialog" Visibility="Collapsed" Width="880" MaxHeight="610" Margin="16"
+                    MaxWidth="{Binding ActualWidth, ElementName=ModalOverlay}" Background="{DynamicResource SubtitleEditorSurfaceBrush}" Style="{StaticResource SectionCard}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="18">
                 <Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <DockPanel>
                         <Button x:Name="SubtitleCloseButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Click="CloseModal_Click" AutomationProperties.Name="关闭字幕编辑器">
                             <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24"><Path Data="{StaticResource IconClose}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
                         </Button>
-                        <TextBlock x:Name="SubtitleDialogTitle" Text="修改字幕" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SubtitleDialogTitle" Text="修改字幕" Style="{StaticResource Heading}" FontSize="20"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
                     </DockPanel>
-                    <TextBlock x:Name="SubtitleEditorDescription" Grid.Row="1" Text="直接点击文字修改，时间轴自动保留。重新生成会复用已下载的视频。" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                    <DataGrid x:Name="SubtitleRows" Grid.Row="2" Margin="0,14,0,12" MinHeight="250" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                    <DockPanel Grid.Row="1" Margin="0,8,0,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
+                            <ComboBox x:Name="SubtitleReviewBox" Width="215" MaxDropDownHeight="310" Height="30"
+                                      Visibility="Collapsed" DisplayMemberPath="Label" SelectionChanged="SubtitleReview_SelectionChanged"
+                                      ScrollViewer.CanContentScroll="True" AutomationProperties.Name="待校跳转">
+                                <ComboBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ComboBox.ItemsPanel>
+                            </ComboBox>
+                            <Button x:Name="SubtitleTermsButton" Content="本集术语" Margin="6,0,0,0" Height="30"
+                                    Style="{StaticResource GhostButton}" Click="OpenSubtitleTerms_Click" Visibility="Collapsed"
+                                    AutomationProperties.Name="本集术语"/>
+                        </StackPanel>
+                        <TextBlock x:Name="SubtitleEditorDescription" Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <Grid x:Name="SubtitleStructuredEditor" Grid.Row="2" Margin="0,12,0,10" Visibility="Collapsed">
+                        <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="172" MaxHeight="214"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="6*"/></Grid.ColumnDefinitions>
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                            <DockPanel Margin="0,0,0,7" LastChildFill="True">
+                                <Button x:Name="SubtitlePlaybackButton" DockPanel.Dock="Right" Content="播放" Click="SubtitlePlayback_Click"
+                                        Style="{StaticResource GhostButton}" Height="28" Padding="11,0" FontSize="12" Margin="8,0,0,0"
+                                        AutomationProperties.Name="播放视频" IsEnabled="False"/>
+                                <Border DockPanel.Dock="Right" VerticalAlignment="Center" Background="{DynamicResource PanelBrush}" CornerRadius="5" Padding="7,1">
+                                    <TextBlock x:Name="SubtitleFrameTime" Text="00:00:00.000" Style="{StaticResource Caption}"
+                                               Foreground="{DynamicResource SecondaryTextBrush}" FontFamily="{DynamicResource MonoFont}"/>
+                                </Border>
+                                <TextBlock Text="画面预览" Style="{StaticResource Caption}" Foreground="{DynamicResource TextBrush}"
+                                           FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <Viewbox Grid.Row="1" Stretch="Uniform" MaxHeight="164" VerticalAlignment="Top">
+                                    <Grid x:Name="SubtitleEditorPicture" Width="384" Height="216" Background="#141A22">
+                                        <Grid.Clip><RectangleGeometry Rect="0,0,384,216" RadiusX="10" RadiusY="10"/></Grid.Clip>
+                                        <Image x:Name="SubtitleFrameImage" Stretch="Uniform" AutomationProperties.Name="当前视频帧"/>
+                                        <Grid x:Name="SubtitlePlayerHost"/>
+                                        <TextBlock x:Name="SubtitleFrameHint" Text="选择字幕片段查看画面" Foreground="#D4DCE7"
+                                                   FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="16"/>
+                                    </Grid>
+                            </Viewbox>
+                        </Grid>
+                        <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1" CornerRadius="10" Padding="5,1">
+                    <DataGrid x:Name="SubtitleRows" MinHeight="142" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                               CanUserSortColumns="False" CanUserReorderColumns="False" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0"
                               Background="Transparent" Foreground="{DynamicResource TextBrush}" EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                              SelectionMode="Single" SelectionChanged="SubtitleRows_SelectionChanged"
                               ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="逐条字幕编辑">
                         <DataGrid.Resources>
-                            <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="{DynamicResource PanelBrush}"/><Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/><Setter Property="Padding" Value="10,9"/><Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="12"/></Style>
-                            <Style TargetType="DataGridRow"><Setter Property="Background" Value="Transparent"/><Setter Property="MinHeight" Value="56"/></Style>
+                            <Style TargetType="DataGridColumnHeader">
+                                <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                <Setter Property="Padding" Value="10,9"/><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+                                <Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="FontSize" Value="12"/>
+                            </Style>
+                            <Style TargetType="DataGridRow">
+                                <Setter Property="Background" Value="Transparent"/><Setter Property="MinHeight" Value="56"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/></Trigger>
+                                    <DataTrigger Binding="{Binding IsPlaybackCurrent}" Value="True"><Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
                             <Style TargetType="DataGridCell"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Style>
                         </DataGrid.Resources>
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="时间" Width="112" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <DataGridTemplateColumn Header="时间" Width="105" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                                 <StackPanel Margin="10,10"><TextBlock Text="{Binding Number}" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
                                     <TextBlock Text="{Binding TimingDisplay}" FontFamily="{DynamicResource MonoFont}" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0"/>
                                 </StackPanel>
@@ -682,19 +908,63 @@
                             </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
+                        </Border>
+                        <Border Grid.Row="1" Grid.ColumnSpan="3" Margin="0,10,0,0" Padding="12,8,12,5" CornerRadius="10"
+                                Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock Text="字幕时间轴" Style="{StaticResource Caption}" Foreground="{DynamicResource TextBrush}"
+                                           FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                <Canvas x:Name="SubtitleTimelineTrack" Height="65" Background="Transparent" ClipToBounds="True"
+                                        SizeChanged="SubtitleTimelineResized" MouseLeftButtonDown="SubtitleTimelineTrack_MouseDown"
+                                        AutomationProperties.Name="字幕时间轴"/>
+                                <ScrollBar x:Name="SubtitleTimelineScroll" Orientation="Horizontal" Height="12" Maximum="0" Visibility="Collapsed"
+                                           ViewportSize="24000" LargeChange="24000" SmallChange="4000" ValueChanged="SubtitleTimelineChanged"
+                                           AutomationProperties.Name="平移字幕时间轴"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                     <TextBox x:Name="SubtitleTextBox" Grid.Row="2" AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" FontFamily="{DynamicResource MonoFont}"
                              FontSize="12.5" TextBlock.LineHeight="21.25" TextBlock.LineStackingStrategy="BlockLineHeight" Margin="0,14,0,12"
                              MinHeight="180" AutomationProperties.Name="字幕内容"/>
-                    <WrapPanel Grid.Row="3">
-                        <Button x:Name="SubtitleSaveButton" Content="仅保存字幕" Style="{StaticResource GhostButton}" Click="SaveSubtitle_Click" Margin="0,0,8,0" AutomationProperties.Name="仅保存字幕"/>
-                        <Button x:Name="SubtitleRenderButton" Content="保存并重新生成视频" Style="{StaticResource PrimaryButton}" Click="RerenderSubtitle_Click" AutomationProperties.Name="保存并重新生成视频"/>
-                    </WrapPanel>
-                    <TextBlock x:Name="SubtitleHint" Grid.Row="4" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    <Border Grid.Row="3" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock x:Name="SubtitleHint" Style="{StaticResource Caption}" Foreground="{DynamicResource SecondaryTextBrush}"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button x:Name="SubtitleExportButton" Content="导出字幕" Style="{StaticResource GhostButton}" Height="38"
+                                        Click="ExportSubtitle_Click" Margin="0,0,8,0" AutomationProperties.Name="导出字幕"/>
+                                <Button x:Name="SubtitleSaveButton" Content="仅保存字幕" Style="{StaticResource GhostButton}" Height="38" VerticalAlignment="Center"
+                                        Click="SaveSubtitle_Click" Margin="0,0,8,0" AutomationProperties.Name="仅保存字幕"/>
+                                <Button x:Name="SubtitleRenderButton" Content="保存并重新生成视频" Style="{StaticResource PrimaryButton}" Height="38"
+                                        VerticalAlignment="Center" Click="RerenderSubtitle_Click" AutomationProperties.Name="保存并重新生成视频"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="SubtitleTermsPanel" Grid.RowSpan="4" Width="420" Padding="18" Panel.ZIndex="5"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+                            Background="{DynamicResource SubtitleEditorSurfaceBrush}" Style="{StaticResource SectionCard}">
+                        <StackPanel>
+                            <TextBlock x:Name="SubtitleTermsTitle" Text="本集术语" Style="{StaticResource Heading}"/>
+                            <TextBlock Text="每行填写一组原词和标准译名，例如 Teambition=Teambition。" Margin="0,6,0,8"
+                                       Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                            <TextBox x:Name="SubtitleTermsText" Height="125" MaxLength="5000" AcceptsReturn="True"
+                                     VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" AutomationProperties.Name="本集术语列表"/>
+                            <TextBlock x:Name="SubtitleTermsStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                                <Button x:Name="SubtitleTermsCloseButton" Content="关闭" Style="{StaticResource GhostButton}"
+                                        Click="CloseSubtitleTerms_Click" Margin="0,0,8,0"/>
+                                <Button x:Name="SubtitleTermsSaveButton" Content="保存术语" Style="{StaticResource PrimaryButton}"
+                                        Click="SaveSubtitleTerms_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </Grid>
             </Border>
 
-            <Border x:Name="DeleteDialog" Visibility="Collapsed" Width="520" MaxHeight="560" Style="{StaticResource SectionCard}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22">
+            <Border x:Name="DeleteDialog" Visibility="Collapsed" Width="520" MaxHeight="560" Margin="16" Style="{StaticResource SectionCard}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <DockPanel>
@@ -704,18 +974,21 @@
                     <TextBlock x:Name="DeleteDescription" Grid.Row="1" Style="{StaticResource Caption}" Margin="0,12,0,14" TextWrapping="Wrap"/>
                     <Grid Grid.Row="2">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <RadioButton x:Name="DeleteSubtitleChoice" Grid.Column="0" GroupName="DeleteScope" Tag="subtitle" Style="{StaticResource DeleteChoice}" Checked="DeleteChoice_Changed" AutomationProperties.Name="只删除字幕"><StackPanel><TextBlock Text="字幕" FontWeight="SemiBold" FontSize="13"/><TextBlock Text="SRT 文件" Style="{StaticResource Caption}" Margin="0,5,0,0"/></StackPanel></RadioButton>
-                        <RadioButton x:Name="DeleteVideoChoice" Grid.Column="1" GroupName="DeleteScope" Tag="video" Style="{StaticResource DeleteChoice}" Checked="DeleteChoice_Changed" AutomationProperties.Name="只删除视频"><StackPanel><TextBlock Text="视频" FontWeight="SemiBold" FontSize="13"/><TextBlock Text="原片与成片" Style="{StaticResource Caption}" Margin="0,5,0,0"/></StackPanel></RadioButton>
-                        <RadioButton x:Name="DeleteAllChoice" Grid.Column="2" GroupName="DeleteScope" Tag="all" Style="{StaticResource DeleteChoice}" Margin="0" Checked="DeleteChoice_Changed" AutomationProperties.Name="删除全部和记录"><StackPanel><TextBlock Text="全部" FontWeight="SemiBold" FontSize="13"/><TextBlock Text="文件与记录" Style="{StaticResource Caption}" Margin="0,5,0,0"/></StackPanel></RadioButton>
+                        <RadioButton x:Name="DeleteSubtitleChoice" Grid.Column="0" GroupName="DeleteScope" Tag="subtitle" Style="{StaticResource DeleteChoice}" Checked="DeleteChoice_Changed" AutomationProperties.Name="只删除字幕"><StackPanel><TextBlock Text="字幕" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}"/><TextBlock Text="SRT 文件" Style="{StaticResource Caption}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,7,0,0" TextWrapping="Wrap"/></StackPanel></RadioButton>
+                        <RadioButton x:Name="DeleteVideoChoice" Grid.Column="1" GroupName="DeleteScope" Tag="video" Style="{StaticResource DeleteChoice}" Checked="DeleteChoice_Changed" AutomationProperties.Name="只删除视频"><StackPanel><TextBlock Text="视频" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}"/><TextBlock Text="原片与成片" Style="{StaticResource Caption}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,7,0,0" TextWrapping="Wrap"/></StackPanel></RadioButton>
+                        <RadioButton x:Name="DeleteAllChoice" Grid.Column="2" GroupName="DeleteScope" Tag="all" Style="{StaticResource DeleteChoice}" Margin="0" Checked="DeleteChoice_Changed" AutomationProperties.Name="删除全部和记录"><StackPanel><TextBlock Text="全部" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}"/><TextBlock Text="文件与记录" Style="{StaticResource Caption}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,7,0,0" TextWrapping="Wrap"/></StackPanel></RadioButton>
                     </Grid>
-                    <DockPanel Grid.Row="3" Margin="0,18,0,0">
-                        <TextBlock x:Name="DeleteHint" Style="{StaticResource Caption}" VerticalAlignment="Center" MaxWidth="215"/>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Grid Grid.Row="3" Margin="0,22,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="DeleteHint" Style="{StaticResource Caption}" Foreground="{DynamicResource SecondaryTextBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,24,0" TextWrapping="Wrap" LineHeight="20"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Style="{StaticResource GhostButton}" Content="取消" Click="CloseModal_Click"/>
-                            <Button x:Name="ConfirmDeleteButton" Style="{StaticResource DangerButton}" Click="ConfirmDelete_Click" Margin="7,0,0,0" AutomationProperties.Name="确认删除"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Margin="0,0,7,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource IconTrash}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox><TextBlock x:Name="ConfirmDeleteText" Text="删除全部" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Button x:Name="ConfirmDeleteButton" Style="{StaticResource DangerButton}" Click="ConfirmDelete_Click" Margin="12,0,0,0" AutomationProperties.Name="确认删除"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Margin="0,0,7,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource IconTrash}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox><TextBlock x:Name="ConfirmDeleteText" Text="删除全部" VerticalAlignment="Center"/></StackPanel></Button>
                         </StackPanel>
-                    </DockPanel>
+                    </Grid>
                 </Grid>
+                </ScrollViewer>
             </Border>
         </Grid>
     </Grid>

@@ -3,7 +3,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using Jiying.Desktop;
 
@@ -12,7 +11,7 @@ internal static class NavOutlineRegression
     internal static async Task Run(MainWindow window, Action<bool, string> check)
     {
         static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
-        var animate = SystemParameters.ClientAreaAnimation;
+        var animate = DesktopRendering.NavigationEnabled;
         void Capture(string name)
         {
             var directory = Environment.GetEnvironmentVariable("JIYING_NAV_OUTLINE_OUTPUT");
@@ -37,29 +36,29 @@ internal static class NavOutlineRegression
         check(button.FocusVisualStyle is { Setters.Count: > 0 } && button.Focusable && button.IsTabStop, "键盘焦点提示与Tab导航仍保留");
         var start = move.Y;
         Click(window.SettingsNav);
-        check(!animate || window.ParseView is { Visibility: Visibility.Visible, IsHitTestVisible: false } &&
-              window.SettingsView.Visibility == Visibility.Collapsed, "目标页在旧页退场后入场");
+        check((!animate || (window.ParseView.IsVisible && !window.ParseView.IsHitTestVisible)) &&
+              window.SettingsView is { Visibility: Visibility.Visible, IsHitTestVisible: true, Effect: null },
+              "旧页面淡出时仅新页面接收输入");
+        check(!animate || (window.ParseView.Opacity > .95 && window.SettingsView.Opacity < .05),
+              "点击时旧页保留首帧，新页从透明开始");
         check(!animate || Math.Abs(move.Y - start) < 1, "侧栏起步停在原位，避免闪到终点");
-        check(!animate || await UiTiming.Until(() => window.ParseView is
-            { Visibility: Visibility.Visible, Effect: BlurEffect { Radius: > 0 and < 3 },
-              Opacity: > 0 and < 1, RenderTransform: TranslateTransform { Y: < 0 and > -6 } } &&
-            window.SettingsView.Visibility == Visibility.Collapsed), "旧页自然上移、模糊并淡出");
         check(!animate || await UiTiming.Until(() => move.Y is > 7.2 and < 129.6),
               "竖向侧栏自然播放经过中间位置");
         check(Math.Abs(thumb.TranslatePoint(new Point(), window.NavHost).Y - move.Y) < 1, "蓝框实际绘制位置跟随平滑轨迹");
         Capture("竖向移动中");
-        var effect = window.ParseView.Effect;
+        var transition = window.SettingsView.RenderTransform;
         var before = move.Y; Click(window.SettingsNav);
         check(Math.Abs(move.Y - before) < 1, "重复点击当前目标不截断正在进行的移动");
-        check(!animate || ReferenceEquals(window.ParseView.Effect, effect), "重复点击沿用同一段退场");
+        check(!animate || ReferenceEquals(window.SettingsView.RenderTransform, transition), "重复点击沿用同一段入场");
         before = move.Y; Click(window.DoneNav);
-        check(!animate || ReferenceEquals(window.ParseView.Effect, effect), "改点新目标时旧页继续退场");
+        check(!animate || window.SettingsView.Visibility == Visibility.Collapsed || !window.SettingsView.IsHitTestVisible,
+            "改点目标时旧页立即停止接收输入");
         check(!animate || Math.Abs(move.Y - before) < 1, "改点另一目标从当前坐标接续");
         check(!animate || await UiTiming.Until(() => window.DoneView is
-            { Visibility: Visibility.Visible, IsHitTestVisible: true, Effect: BlurEffect { Radius: > 0 and < 3 },
+            { Visibility: Visibility.Visible, IsHitTestVisible: true, Effect: null,
               Opacity: > 0 and < 1, RenderTransform: TranslateTransform { Y: > 0 } } &&
             window.ParseView is { Visibility: Visibility.Collapsed, Effect: null, Opacity: 1 } &&
-            window.SettingsView.Visibility == Visibility.Collapsed), "退场收尾后仅最终目标淡入并变清晰");
+            window.SettingsView.Visibility == Visibility.Collapsed), "仅最终目标淡入，不使用整页模糊");
         check(await UiTiming.Until(() => Math.Abs(move.Y - 96) < .01 && !move.HasAnimatedProperties),
               "最后点击的目标与蓝框最终一致");
         check(await UiTiming.Until(() => window.DoneView is
@@ -70,14 +69,14 @@ internal static class NavOutlineRegression
         if (animate)
         {
             Click(window.SettingsNav);
-            check(await UiTiming.Until(() => window.DoneView is
-                { Visibility: Visibility.Visible, Effect: BlurEffect { Radius: > 0 }, Opacity: > 0 and < 1 }),
-                "返回测试先观察到旧页退场");
-            var opacity = window.DoneView.Opacity;
+            check(window.SettingsView.IsHitTestVisible && !window.DoneView.IsHitTestVisible,
+                "返回测试立即切换目标");
+            await Task.Delay(55);
+            var returningOpacity = window.DoneView.Opacity;
             Click(window.DoneNav);
+            check(Math.Abs(window.DoneView.Opacity - returningOpacity) < .03, "反向切页沿用当前位置和透明度");
             check(window.DoneView.Visibility == Visibility.Visible && window.DoneView.IsHitTestVisible &&
-                  Math.Abs(window.DoneView.Opacity - opacity) < .01 && window.SettingsView.Visibility == Visibility.Collapsed,
-                  "返回正在淡出的页时从当前画面恢复");
+                  (!window.SettingsView.IsHitTestVisible || window.SettingsView.Visibility == Visibility.Collapsed), "连续点击立即返回");
             check(await UiTiming.Until(() => window.DoneView is { Visibility: Visibility.Visible, Effect: null, Opacity: 1 }),
                   "返回原页后恢复清晰");
         }

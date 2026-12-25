@@ -25,7 +25,7 @@ def test_finished_worker_cannot_clear_new_attempt_cancellation(tmp_path, monkeyp
     store.add_artifact(task['id'], 'subtitle', str(subtitle), lang='en')
     monkeypatch.setattr(runner, '_stage_download', lambda *_: video)
     monkeypatch.setattr(runner, '_stage_render', lambda *_: [video])
-    monkeypatch.setattr(runner, '_cleanup_tmp', lambda *_: None)
+    monkeypatch.setattr(runner, '_cleanup_tmp', lambda tid, *, keep_video: None)
     new_attempts = []
 
     def completed(event):

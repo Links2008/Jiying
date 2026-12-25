@@ -2,16 +2,20 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
 
 namespace Jiying.Desktop;
 
 public partial class MainWindow
 {
     private readonly HashSet<string> _selectedLanguages = ["zh"];
-    private CancellationTokenSource? _previewStop;
     private bool _subtitleDragging;
+    private bool BilingualSubtitlesEnabled => RecognizeCheck.IsChecked == true &&
+        TranslateCheck.IsChecked == true && BilingualCheck.IsChecked == true;
+    private string BilingualOrder => Selected(BilingualOrderBox, "zh_first");
+    private int SubtitleFontSize => (int)FontSizeSlider.Value;
+    private int BilingualBottomSize => (int)BilingualBottomSizeSlider.Value;
+    private int SubtitleBackgroundOpacity => (int)SubtitleBackgroundSlider.Value;
+    private string SubtitleBackgroundColor => Selected(SubtitleBackgroundColorBox, "black");
 
     private void BuildLanguageChoices()
     {
@@ -44,7 +48,7 @@ public partial class MainWindow
     private void SetSubtitleSection(FrameworkElement section, bool show, bool animate)
     {
         var width = (section.Parent as FrameworkElement)?.ActualWidth ?? ParseLayout.ActualWidth;
-        ExpansionFor(section).Set(show, animate && IsLoaded && SystemParameters.ClientAreaAnimation, width,
+        ExpansionFor(section).Set(show, animate && IsLoaded && DesktopRendering.Animations, width,
             EaseOut, show ? 220 : 170);
     }
 
@@ -71,16 +75,15 @@ public partial class MainWindow
         if (enableTranslation && !_ui.VisualNamesOnly)
         {
             RecognizeCheck.IsChecked = true;
-            WithControlLoading(() =>
-            {
-                Select(TranslationParseBox, "llm");
-                Select(TranslationSettingsBox, "llm");
-            });
+            WithControlLoading(() => Select(TranslationSettingsBox, "llm"));
         }
         if (ReferenceEquals(sender, RecognizeCheck) && RecognizeCheck.IsChecked != true && !_ui.VisualNamesOnly)
         {
-            TranslateCheck.IsChecked = false;
-            Select(SubtitleOutputBox, "softmux");
+            WithControlLoading(() =>
+            {
+                TranslateCheck.IsChecked = false;
+                Select(SubtitleOutputBox, "softmux");
+            });
         }
         _ui.Recognize = RecognizeCheck.IsChecked == true;
         if (_ui.VisualNamesOnly) _ui.TranslateVisualNames = TranslateCheck.IsChecked == true;
@@ -89,7 +92,7 @@ public partial class MainWindow
         _ui.Save();
         SyncDependentControls(true);
         UpdateSubmitHint();
-        QueueSubtitlePreview();
+        RenderSubtitleStylePreview();
         if (enableTranslation) await SaveEngineConfigAsync(false);
     }
 
@@ -101,16 +104,7 @@ public partial class MainWindow
         _ui.Save();
         SyncDependentControls(true);
         UpdateSubmitHint();
-        QueueSubtitlePreview();
-    }
-
-    private void PersonNotes_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loadingControls) return;
-        _ui.PersonNotes = PersonNotesCheck.IsChecked == true;
-        _ui.Save();
-        SyncDependentControls(true);
-        QueueSubtitlePreview();
+        RenderSubtitleStylePreview();
     }
 
     private void BurnStyle_Changed(object sender, SelectionChangedEventArgs e)
@@ -121,16 +115,17 @@ public partial class MainWindow
             _ui.SubtitleHorizontalOffset = 0;
             WithControlLoading(() => VerticalOffsetSlider.Value = 0);
         }
-        SyncDependentControls();
+        if (ReferenceEquals(sender, SubtitleColorBox) || ReferenceEquals(sender, BilingualBottomColorBox))
+            UpdateSubtitleColorControls();
         SaveSubtitleStyle();
-        QueueSubtitlePreview();
+        RenderSubtitleStylePreview();
     }
 
     private void BurnColor_LostFocus(object sender, RoutedEventArgs e)
     {
         if (_loadingControls) return;
         SaveSubtitleStyle();
-        QueueSubtitlePreview();
+        RenderSubtitleStylePreview();
     }
 
     private void ResetSubtitlePosition_Click(object sender, RoutedEventArgs e)
@@ -143,15 +138,17 @@ public partial class MainWindow
         _ui.SubtitleHorizontalOffset = 0;
         SubtitleDragMarker.Visibility = Visibility.Collapsed;
         SaveSubtitleStyle();
-        QueueSubtitlePreview();
+        RenderSubtitleStylePreview();
     }
+
+    private Point? _pendingPreviewDragPoint;
+    private bool _previewDragFrameScheduled;
 
     private bool HasSubtitlePreviewArea => SubtitlePreviewSurface.ActualWidth > 0 && SubtitlePreviewSurface.ActualHeight > 0;
 
     private void SubtitlePreview_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (!HasSubtitlePreviewArea || Selected(SubtitleOutputBox, "softmux") != "burn" ||
-            !SubtitlePreviewSurface.CaptureMouse()) return;
+        if (!HasSubtitlePreviewArea || !SubtitlePreviewSurface.CaptureMouse()) return;
         _subtitleDragging = true;
         MoveSubtitleMarker(e.GetPosition(SubtitlePreviewSurface));
         e.Handled = true;
@@ -159,50 +156,73 @@ public partial class MainWindow
 
     private void SubtitlePreview_MouseMove(object sender, MouseEventArgs e)
     {
-        if (_subtitleDragging) MoveSubtitleMarker(e.GetPosition(SubtitlePreviewSurface));
+        if (_subtitleDragging) MoveSubtitleMarkerThrottled(e.GetPosition(SubtitlePreviewSurface));
     }
 
     private void SubtitlePreview_MouseUp(object sender, MouseButtonEventArgs e)
     {
         if (!_subtitleDragging) return;
-        var width = SubtitlePreviewSurface.ActualWidth;
-        var height = SubtitlePreviewSurface.ActualHeight;
-        var hasArea = width > 0 && height > 0;
+        var hasArea = HasSubtitlePreviewArea;
         var point = hasArea ? e.GetPosition(SubtitlePreviewSurface) : default;
         _subtitleDragging = false;
+        _pendingPreviewDragPoint = null;
         SubtitlePreviewSurface.ReleaseMouseCapture();
         e.Handled = true;
         if (!hasArea) return;
-        var x = Math.Clamp((int)Math.Round(point.X / width * 640), 50, 590);
-        var y = Math.Clamp((int)Math.Round(point.Y / height * 360), 18, 342);
-        var position = y < 108 ? "top" : y < 252 ? "middle" : "bottom";
-        var baseY = position == "top" ? 45 : position == "middle" ? 180 : 315;
+        var (position, horizontal, vertical) = PreviewPlacement(point);
         WithControlLoading(() =>
         {
             Select(SubtitlePositionBox, position);
-            VerticalOffsetSlider.Value = y - baseY;
+            VerticalOffsetSlider.Value = vertical;
         });
-        _ui.SubtitleHorizontalOffset = x - 320;
+        _ui.SubtitleHorizontalOffset = horizontal;
         SaveSubtitleStyle();
-        QueueSubtitlePreview();
+        RenderSubtitleStylePreview();
     }
 
     private void SubtitlePreview_LostCapture(object sender, MouseEventArgs e)
     {
+        var canceled = _subtitleDragging;
         _subtitleDragging = false;
+        _pendingPreviewDragPoint = null;
         SubtitleDragMarker.Visibility = Visibility.Collapsed;
+        if (canceled) RenderSubtitleStylePreview();
     }
 
     private void MoveSubtitleMarker(Point point)
     {
+        if (!UpdateSubtitleDragMarker(point)) return;
+        _pendingPreviewDragPoint = null;
+        RenderSubtitleStylePreview(point);
+    }
+
+    private void MoveSubtitleMarkerThrottled(Point point)
+    {
+        if (!UpdateSubtitleDragMarker(point)) return;
+        // 高回报率鼠标拖动合并到每渲染帧最多重绘一次，兼顾零延迟准星反馈与低 CPU 占用。
+        _pendingPreviewDragPoint = point;
+        if (_previewDragFrameScheduled) return;
+        _previewDragFrameScheduled = true;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            _previewDragFrameScheduled = false;
+            if (!_subtitleDragging || _pendingPreviewDragPoint is not { } latest) return;
+            _pendingPreviewDragPoint = null;
+            RenderSubtitleStylePreview(latest);
+        }), System.Windows.Threading.DispatcherPriority.Render);
+    }
+
+    private bool UpdateSubtitleDragMarker(Point point)
+    {
         if (!HasSubtitlePreviewArea)
         {
             SubtitleDragMarker.Visibility = Visibility.Collapsed;
-            return;
+            return false;
         }
         Canvas.SetLeft(SubtitleDragMarker, Math.Clamp(point.X - 7, 0, Math.Max(0, SubtitlePreviewSurface.ActualWidth - 14)));
         Canvas.SetTop(SubtitleDragMarker, Math.Clamp(point.Y - 7, 0, Math.Max(0, SubtitlePreviewSurface.ActualHeight - 14)));
         SubtitleDragMarker.Visibility = Visibility.Visible;
+        return true;
     }
 
     private void VerticalOffsetSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -210,8 +230,8 @@ public partial class MainWindow
         if (VerticalOffsetValue is null) return;
         VerticalOffsetValue.Text = ((int)e.NewValue).ToString();
         if (_loadingControls) return;
-        SaveSubtitleStyle();
-        QueueSubtitlePreview();
+        SaveSubtitleStyle(deferSave: true);
+        RenderSubtitleStylePreview();
     }
 
     private void OutlineSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -219,57 +239,88 @@ public partial class MainWindow
         if (OutlineValue is null) return;
         OutlineValue.Text = ((int)e.NewValue).ToString();
         if (_loadingControls) return;
-        SaveSubtitleStyle();
-        QueueSubtitlePreview();
+        SaveSubtitleStyle(deferSave: true);
+        RenderSubtitleStylePreview();
     }
 
-    private void SaveSubtitleStyle()
+    private void SubtitleAppearanceSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (SubtitleSizeValue is null || BilingualBottomSizeValue is null) return;
+        SubtitleSizeValue.Text = $"{SubtitleFontSize} 号";
+        BilingualBottomSizeValue.Text = BilingualBottomSize == 0 ? "自动" : $"{BilingualBottomSize} 号";
+        if (_loadingControls) return;
+        SaveSubtitleStyle(deferSave: true);
+        RenderSubtitleStylePreview();
+    }
+
+    private void SubtitleBackgroundSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (SubtitleBackgroundValue is null) return;
+        var opacity = SubtitleBackgroundOpacity;
+        SubtitleBackgroundValue.Text = $"{opacity}%";
+        UpdateSubtitlePreviewMaterial();
+        if (_loadingControls) return;
+        _ui.SubtitleBackgroundOpacity = opacity;
+        SaveStyleSoon();
+    }
+
+    private void SaveSubtitleStyle(bool deferSave = false)
     {
         _ui.FontName = Selected(FontNameBox);
-        _ui.FontSize = IntValue(Selected(FontSizeBox), 18);
+        _ui.FontSize = SubtitleFontSize;
+        _ui.BilingualOrder = BilingualOrder;
+        _ui.BilingualBottomSize = BilingualBottomSize;
+        _ui.SubtitleBackgroundOpacity = SubtitleBackgroundOpacity;
+        _ui.SubtitleBackgroundColor = SubtitleBackgroundColor;
         _ui.SubtitlePosition = Selected(SubtitlePositionBox, "bottom");
         _ui.Outline = (int)OutlineSlider.Value;
         var color = SubtitleColorValue();
-        if (Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$")) _ui.SubtitleColor = color.ToUpperInvariant();
+        if (ValidSubtitleColor(color)) _ui.SubtitleColor = color.ToUpperInvariant();
+        var bottomColor = BilingualBottomColorValue();
+        if (!InvalidBottomColor(bottomColor)) _ui.BilingualBottomColor = bottomColor.ToUpperInvariant();
         _ui.SubtitleVerticalOffset = (int)VerticalOffsetSlider.Value;
-        _ui.Save();
+        if (deferSave) SaveStyleSoon();
+        else FlushStyleSave();
     }
 
     private string SubtitleColorValue() => Selected(SubtitleColorBox, "#FFFFFF") == "custom"
         ? SubtitleCustomColorBox.Text.Trim() : Selected(SubtitleColorBox, "#FFFFFF");
 
-    private void QueueSubtitlePreview()
+    private string BilingualBottomColorValue() => Selected(BilingualBottomColorBox) == "custom"
+        ? BilingualBottomCustomColorBox.Text.Trim() : Selected(BilingualBottomColorBox);
+
+    private static bool ValidSubtitleColor(string value) => Regex.IsMatch(value, "^#[0-9A-Fa-f]{6}$");
+
+    private bool InvalidBottomColor(string value) => Selected(BilingualBottomColorBox) == "custom" && !ValidSubtitleColor(value);
+
+    private void UpdateSubtitleColorControls()
     {
-        _previewStop?.Cancel();
-        var personNotes = _ui.VisualNamesOnly || RecognizeCheck.IsChecked == true && PersonNotesCheck.IsChecked == true;
-        if (!_engine.IsConnected || SubtitlePreviewImage is null ||
-            Selected(SubtitleOutputBox, "softmux") != "burn" && !personNotes) return;
-        _previewStop?.Dispose();
-        _previewStop = CancellationTokenSource.CreateLinkedTokenSource(_windowToken);
-        var token = _previewStop.Token;
-        var font = Selected(FontNameBox);
-        var size = IntValue(Selected(FontSizeBox), 18);
-        var position = Selected(SubtitlePositionBox, "bottom");
-        var outline = (int)OutlineSlider.Value;
-        var color = SubtitleColorValue();
-        if (!Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$")) return;
-        var verticalOffset = (int)VerticalOffsetSlider.Value;
-        var horizontalOffset = _ui.SubtitleHorizontalOffset;
-        var text = BilingualCheck.IsChecked == true ? "中文字幕示例\nEnglish subtitle sample" : "字幕预览 Subtitle Preview 123";
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(180, token);
-                var bitmap = BitmapFromBytes(await _engine.GetSubtitlePreviewAsync(font, size, position, outline, color,
-                    verticalOffset, horizontalOffset, text, token, personNotes));
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    if (!token.IsCancellationRequested) SubtitlePreviewImage.Source = bitmap;
-                });
-            }
-            catch (OperationCanceledException error) when (token.IsCancellationRequested && error.InnerException is not TimeoutException) { }
-            catch (Exception error) { DesktopDiagnostics.Write("字幕样式预览", error); }
-        }, token);
+        SubtitleCustomColorBox.Visibility = Selected(SubtitleColorBox) == "custom" ? Visibility.Visible : Visibility.Collapsed;
+        BilingualBottomCustomColorBox.Visibility = Selected(BilingualBottomColorBox) == "custom"
+            ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private void SubtitleStyleShortcut_Click(object sender, RoutedEventArgs e) => ShowSubtitleStyleSettings();
+
+    private void ShowSubtitleStyleSettings(Control? focus = null)
+    {
+        ShowView("settings", animateDeparture: false);
+        SubtitleAppearanceGroup.IsExpanded = true;
+        if (focus is not null) SubtitleAppearanceDetails.IsExpanded = true;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (focus is null)
+                SubtitleAppearanceGroup.BringIntoView();
+            else
+            {
+                focus.BringIntoView();
+                focus.Focus();
+            }
+        }), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void SubtitleStyleEditor_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+        RenderSubtitleStylePreview();
+
+    private void SubtitlePreviewBilingual_Click(object sender, RoutedEventArgs e) => RenderSubtitleStylePreview();
 }

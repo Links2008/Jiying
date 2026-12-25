@@ -8,10 +8,39 @@ import tempfile
 import zipfile
 from functools import lru_cache
 from pathlib import Path
+import shutil
+import time
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener, urlopen
 
+from ..core.paths import replace_with_retry
 from .cuda_runtime import _CHUNK, _check, _digest, _records, _runtime_lock, _valid
+
+
+class _SafeHttpsRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urlparse(newurl)
+        host = (parsed.hostname or '').lower()
+        if parsed.scheme != 'https' or parsed.username or not (
+            host == 'files.pythonhosted.org' or host.endswith('.pythonhosted.org')
+        ):
+            raise ValueError('GPU 组件重定向目标不受信任')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open_gpu_stream(request: Request, timeout: float = 30, *, config=None):
+    if getattr(urlopen, '__module__', '') != 'urllib.request':
+        return urlopen(request, timeout=timeout)
+    handlers = [_SafeHttpsRedirect()]
+    if config is not None:
+        from .engines.fast_http import resolve_proxy_for_url, proxy_config_key
+        mode, _ = proxy_config_key(config)
+        if mode == 'direct':
+            handlers.append(ProxyHandler({}))
+        else:
+            proxy = resolve_proxy_for_url(config, request.full_url)
+            handlers.append(ProxyHandler({'http': proxy, 'https': proxy}) if proxy else ProxyHandler({}))
+    return build_opener(*handlers).open(request, timeout=timeout)
 
 
 def component_paths(bundle: Path, cache: Path):
@@ -66,7 +95,7 @@ def runtime_download_size(bundle: Path) -> int:
         return 0
 
 
-def download_gpu_runtime(bundle: Path, cache: Path, on_progress=None, check_cancel=None) -> Path:
+def download_gpu_runtime(bundle: Path, cache: Path, on_progress=None, check_cancel=None, *, config=None) -> Path:
     records, target = component_paths(bundle, cache)
     meta = _read_download_manifest(bundle)
     cache.mkdir(parents=True, exist_ok=True)
@@ -79,30 +108,59 @@ def download_gpu_runtime(bundle: Path, cache: Path, on_progress=None, check_canc
             if all(_valid(directory / r['name'], r, check_cancel) for r in records):
                 report(1.0, 'GPU 组件已校验，后续识别自动使用')
                 return directory
+        need_bytes = int(meta['size']) + sum(int(r['size']) for r in records) + 128 * 1024 * 1024
+        try:
+            free = shutil.disk_usage(cache).free
+            if free < need_bytes:
+                raise RuntimeError(f'磁盘空间不足，下载与安装 GPU 组件需要至少 {need_bytes // (1024 * 1024)} MB 可用空间')
+        except OSError:
+            pass
         target.mkdir(exist_ok=True)
-        wheel = None
+        wheel = cache / (target.name + '.wheel.part')
+        keep_part = False
         try:
             report(0, '正在连接 NVIDIA 组件仓库…')
-            digest, size = hashlib.sha256(), 0
-            with tempfile.NamedTemporaryFile(dir=cache, suffix='.tmp', delete=False) as output:
-                wheel = Path(output.name)
-                request = Request(meta['url'], headers={'User-Agent': 'Jiying-GPU-Component/1.0'})
-                with urlopen(request, timeout=30) as response:
-                    while chunk := response.read(_CHUNK):
-                        size += len(chunk)
-                        if size > meta['size']:
-                            raise RuntimeError('GPU 组件体积校验失败')
-                        digest.update(chunk)
-                        output.write(chunk)
-                        report(.8 * size / meta['size'], f'正在下载 GPU 组件 {size / meta["size"]:.0%}')
-            if size != meta['size'] or digest.hexdigest() != meta['sha256']:
+            for attempt in range(3):
+                try:
+                    existing = wheel.stat().st_size if wheel.is_file() else 0
+                    if existing > meta['size']:
+                        wheel.unlink(missing_ok=True)
+                        existing = 0
+                    headers = {'User-Agent': 'Jiying-GPU-Component/1.0'}
+                    if existing > 0:
+                        headers['Range'] = f'bytes={existing}-'
+                    request = Request(meta['url'], headers=headers)
+                    if existing < meta['size']:
+                        with _open_gpu_stream(request, timeout=30, config=config) as response:
+                            status = getattr(response, 'status', 200)
+                            resume = existing > 0 and status == 206
+                            mode = 'ab' if resume else 'wb'
+                            size = existing if resume else 0
+                            with wheel.open(mode) as output:
+                                while chunk := response.read(_CHUNK):
+                                    size += len(chunk)
+                                    if size > meta['size']:
+                                        raise RuntimeError('GPU 组件体积校验失败')
+                                    output.write(chunk)
+                                    report(.8 * size / meta['size'], f'正在下载 GPU 组件 {size / meta["size"]:.0%}')
+                    break
+                except OSError:
+                    if attempt >= 2:
+                        keep_part = True
+                        raise
+                    _check(check_cancel)
+                    time.sleep(1.0 * (attempt + 1))
+            if not wheel.is_file() or wheel.stat().st_size != meta['size']:
+                raise RuntimeError('GPU 组件下载体积不符，请重试')
+            digest = _digest(wheel, check_cancel)
+            if digest != meta['sha256']:
                 raise RuntimeError('GPU 组件下载校验失败，请重试')
             report(.8, '正在校验并安装 GPU 组件…')
             _install_wheel(wheel, target, records, check_cancel)
             report(1, 'GPU 组件已校验，后续识别自动使用')
             return target
         finally:
-            if wheel is not None:
+            if not keep_part:
                 wheel.unlink(missing_ok=True)
 
 
@@ -131,7 +189,7 @@ def _install_wheel(wheel, target, records, check_cancel):
                 if size != record['size'] or digest.hexdigest() != record['sha256']:
                     raise RuntimeError('GPU 组件内容校验失败')
                 _check(check_cancel)
-                os.replace(temporary, destination)
+                replace_with_retry(temporary, destination, before_retry=lambda: _check(check_cancel))
             finally:
                 if temporary is not None:
                     temporary.unlink(missing_ok=True)

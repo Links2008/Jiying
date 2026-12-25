@@ -201,7 +201,8 @@ internal static class DouyinWebsiteRegression
                 await core.ExecuteScriptAsync("window.fixtureSDKReady=true");
                 await core.ExecuteScriptAsync(script);
                 await core.ExecuteScriptAsync("window.fixtureCallbacks.onSuccess()");
-                check(await Wait(() => Task.FromResult(connection.Width == 1040)) && saved == 1 && connection.VideoUrl.Length == 0,
+                var expectedPickerWidth = Math.Min(1040, Math.Max(640, MainWindow.GetMonitorWorkArea(owner).Width - 24));
+                check(await Wait(() => Task.FromResult(Math.Abs(connection.Width - expectedPickerWidth) < 1)) && saved == 1 && connection.VideoUrl.Length == 0,
                     "抖音隔离首页扫码后保持窗口并展开视频选择");
                 await Task.Delay(600);
                 File.WriteAllText(Path.Combine(output, "douyin-picker-diagnostic.json"), JsonSerializer.Serialize(new {

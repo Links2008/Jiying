@@ -4,7 +4,8 @@ param(
     [string]$DotNet = 'dotnet',
     [string]$Python = 'python',
     [Parameter(Mandatory)][string]$MediaBin,
-    [Parameter(Mandatory)][string]$OutputDir
+    [Parameter(Mandatory)][string]$OutputDir,
+    [switch]$RunSmokeCheck
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,6 +56,34 @@ if (-not (Test-Path -LiteralPath $frozenEngine -PathType Leaf) -or
     (Get-Item -LiteralPath $frozenEngine).VersionInfo.FileVersion -ne $version) {
     throw '发布目录缺少配对引擎或引擎文件版本不符。'
 }
+# 校验冻结引擎必备 VC++ 运行库与外部媒体工具，避免在干净电脑上启动缺失 DLL。
+$internalDir = Join-Path $publish 'engine/_internal'
+foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $internalDir $dll) -PathType Leaf)) {
+        throw "冻结引擎缺少运行库 $dll，请检查构建环境 VC++ 运行库或 PyInstaller 配置。"
+    }
+}
+$mediaOutDir = Join-Path $internalDir 'bin'
+foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe', 'aria2c.exe')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $mediaOutDir $tool) -PathType Leaf)) {
+        throw "冻结引擎缺少媒体工具 $tool。"
+    }
+}
+if (-not (Test-Path -LiteralPath (Join-Path $mediaOutDir 'qjs.exe') -PathType Leaf) -and
+    -not (Test-Path -LiteralPath (Join-Path $mediaOutDir 'deno.exe') -PathType Leaf)) {
+    throw '冻结引擎缺少 JS 运行时（qjs.exe 或 deno.exe）。'
+}
+if ($env:JIYING_BUNDLE_CUDA -ne '1') {
+    foreach ($name in @('runtime.json', 'download.json', 'NVIDIA-cublas-LICENSE.txt')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $mediaOutDir "cuda/$name") -PathType Leaf)) {
+            throw "按需下载显卡组件所需的文件缺失 $name"
+        }
+    }
+}
+if ($RunSmokeCheck) {
+    $smokeState = Join-Path $OutputDir 'smoke-state'
+    Invoke-Checked $Python @((Join-Path $repo 'scripts/check-frozen-engine.py'), $frozenEngine, $smokeState)
+}
 foreach ($name in @('LICENSE', '第三方说明.md')) {
     Copy-Item -LiteralPath (Join-Path $repo $name) -Destination $publish
 }
@@ -77,4 +106,15 @@ foreach ($file in @(
 )) {
     Copy-Item -LiteralPath (Join-Path $symbolSource $file) -Destination $symbols -Force
 }
+# 输出分模块包体体积汇总，便于发版与防膨胀巡检
+$allFiles = @(Get-ChildItem -LiteralPath $publish -Recurse -File)
+$totalMb = [math]::Round((($allFiles | Measure-Object Length -Sum).Sum / 1MB), 2)
+$desktopMb = [math]::Round(((Get-Item -LiteralPath $desktop).Length / 1MB), 2)
+$binDir = Join-Path $publish 'engine/_internal/bin'
+$mediaMb = if (Test-Path -LiteralPath $binDir) {
+    [math]::Round(((Get-ChildItem -LiteralPath $binDir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 2)
+} else { 0 }
+$engineMb = [math]::Round(((Get-ChildItem -LiteralPath (Join-Path $publish 'engine') -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 2)
 Write-Output "即影 $version Windows 包 $publish"
+Write-Output ("体积汇总：总计 {0:N2} MiB（桌面 {1:N2} MiB / 引擎不含工具 {2:N2} MiB / 媒体工具 {3:N2} MiB，共 {4} 文件）" -f `
+    $totalMb, $desktopMb, ($engineMb - $mediaMb), $mediaMb, $allFiles.Count)

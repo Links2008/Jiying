@@ -45,8 +45,10 @@ internal static class ScrollRegression
             check(inset >= 12 && rightInset >= 12 && Math.Abs(Left(title) - Left(label)) <= 1 &&
                   title.FontSize == label.FontSize, $"接口与模型标题和箭头留白且文字对齐（{inset:F1} / {rightInset:F1}）");
             CheckPageEdge(window, window.SettingsScroller, "设置", check);
-            var comboArrow = FindVisual<System.Windows.Shapes.Path>(
-                window.TranslationSettingsBox.Template.FindName("Toggle", window.TranslationSettingsBox) as ToggleButton)!;
+            var comboToggle = window.TranslationSettingsBox.Template.FindName("Toggle", window.TranslationSettingsBox) as ToggleButton
+                ?? throw new InvalidOperationException("字幕翻译下拉框缺少切换按钮。");
+            var comboArrow = FindVisual<System.Windows.Shapes.Path>(comboToggle)
+                ?? throw new InvalidOperationException("字幕翻译下拉框缺少箭头。");
             double CenterX(FrameworkElement element) =>
                 element.TranslatePoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2), window).X;
             foreach (var section in new[] { window.SpeechSettings, window.AdvancedSettings, window.GpuAdvancedSettings, details })

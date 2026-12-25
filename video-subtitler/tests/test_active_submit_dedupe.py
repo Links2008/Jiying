@@ -56,6 +56,25 @@ def test_different_output_options_are_separate_tasks(endpoints, changed):
     assert len(started) == 2
 
 
+def test_subtitle_background_is_saved_and_part_of_task_identity(endpoints):
+    submit, _, started, runtime = endpoints
+    options = dict(url="https://example.test/clip", translate=True, langs=["zh"], bilingual=True,
+                   bilingual_order="zh_first", font_size=23, bilingual_bottom_size=17)
+    plain = submit(server.TaskIn(**options))
+    shaded = server.TaskIn(**options, subtitle_background_opacity=57)
+    task = submit(shaded)
+    saved = runtime.store.get_task(task["id"])
+    assert (saved["font_size"], saved["bilingual_bottom_size"], saved["subtitle_background_opacity"]) == (23, 17, 57)
+    assert plain["subtitle_background_opacity"] == 0 and plain["id"] != task["id"]
+    assert submit(shaded)["id"] == task["id"]
+    light = server.TaskIn(**options, subtitle_background_opacity=57, subtitle_background_color="white")
+    light_task = submit(light)
+    assert task["subtitle_background_color"] == "black" and light_task["id"] != task["id"]
+    assert submit(light)["id"] == light_task["id"]
+    assert runtime.store.get_task(light_task["id"])["subtitle_background_color"] == "white"
+    assert len(started) == 3
+
+
 @pytest.mark.parametrize("status", ["completed", "failed", "cancelled", "interrupted"])
 def test_terminal_task_does_not_block_explicit_new_submit(endpoints, status):
     submit, _, started, runtime = endpoints

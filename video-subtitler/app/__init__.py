@@ -1,5 +1,5 @@
 """VideoSubtitler —— 视频多分辨率下载 + 多语言字幕生成。"""
 
-from importlib.resources import files
+from pathlib import Path
 
-__version__ = files(__package__).joinpath("VERSION").read_text(encoding="utf-8").strip()
+__version__ = (Path(__file__).resolve().parent / "VERSION").read_text(encoding="utf-8").strip()

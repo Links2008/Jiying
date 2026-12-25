@@ -5,8 +5,8 @@ namespace Jiying.Desktop;
 
 public partial class MainWindow
 {
-    private CancellationTokenSource? _whisperPollStop;
-    private CancellationTokenSource? _gpuPollStop;
+    private readonly LatestOperationSlot _whisperPollSlot = new();
+    private readonly LatestOperationSlot _gpuPollSlot = new();
     private WhisperStatus? _whisperStatus;
     internal WhisperStatus? WhisperComponentStatus { set => _whisperStatus = value; }
 
@@ -24,15 +24,27 @@ public partial class MainWindow
         try
         {
             await _engine.DownloadWhisperAsync(model, _windowToken);
-            StartWhisperStatus(model);
+            var current = Selected(WhisperSettingsBox, "small");
+            StartWhisperStatus(current);
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            DownloadWhisperButton.IsEnabled = true;
-            DownloadWhisperButton.Content = "下载模型";
-            PrepareWhisperButton.IsEnabled = true;
-            ParseWhisperStatusText.Text = $"模型下载失败：{FriendlyError(ex.Message)}";
+            var current = Selected(WhisperSettingsBox, "small");
+            if (current == model)
+            {
+                DownloadWhisperButton.IsEnabled = true;
+                DownloadWhisperButton.Content = "下载模型";
+                PrepareWhisperButton.IsEnabled = true;
+                var failedText = $"模型下载失败：{FriendlyError(ex.Message)}";
+                WhisperStatusText.Text = failedText;
+                ParseWhisperStatusText.Text = failedText;
+            }
+            else
+            {
+                // 等待期间切换了模型：刷新当前所选模型状态，避免按钮永久卡在禁用态。
+                StartWhisperStatus(current);
+            }
             ShowError($"模型下载失败：{ex.Message}");
         }
     }
@@ -61,11 +73,11 @@ public partial class MainWindow
     private void StartGpuStatus()
     {
         if (_stop.IsCancellationRequested || !_engine.IsConnected) return;
-        _gpuPollStop?.Cancel();
-        _gpuPollStop?.Dispose();
-        _gpuPollStop = CancellationTokenSource.CreateLinkedTokenSource(_windowToken);
-        var token = _gpuPollStop.Token;
-        _ = RunWindowOperationAsync("GPU 组件状态", () => PollGpuStatusAsync(token), token);
+        var scope = _gpuPollSlot.Begin(_windowToken);
+        _ = RunWindowOperationAsync("GPU 组件状态", async () =>
+        {
+            using (scope) await PollGpuStatusAsync(scope.Token);
+        }, scope.Token);
     }
 
     private async Task PollGpuStatusAsync(CancellationToken token)
@@ -96,10 +108,12 @@ public partial class MainWindow
         GpuProgress.IsIndeterminate = busy && status.Fraction <= 0;
         GpuProgress.Value = Math.Clamp(status.Fraction, 0, 1) * 100;
         DownloadGpuButton.IsEnabled = status.Supported && !busy && (!status.Downloaded || status.Status == "failed");
+        DownloadGpuButton.Visibility = status.Supported ? Visibility.Visible : Visibility.Collapsed;
         DownloadGpuButton.Content = busy ? "下载中…" : status.Downloaded ? "已安装" :
             status.Status == "failed" ? "重试下载" :
             status.SizeBytes > 0 ? $"下载 GPU 组件 · {status.SizeBytes / 1048576.0:0} MiB" : "下载 GPU 组件";
-        GpuStatusText.Text = !status.Supported ? "当前使用 CPU · 未检测到可用 NVIDIA 显卡" :
+        GpuStatusText.Text = !status.Supported
+            ? (DesktopRendering.CpuOnly ? "仅 CPU 模式 · 本地听写和视频编码使用 CPU" : "本地听写使用 CPU，视频编码仍可使用核显") :
             status.Status == "failed" ? $"下载失败：{FriendlyError(status.Error)}；CPU 仍可使用" :
             !string.IsNullOrWhiteSpace(status.Message) ? status.Message :
             status.Downloaded ? "GPU 组件可用；后续识别自动使用" : "当前使用 CPU · 下载组件后可启用 NVIDIA 加速";
@@ -108,11 +122,11 @@ public partial class MainWindow
     private void StartWhisperStatus(string model)
     {
         if (_stop.IsCancellationRequested) return;
-        _whisperPollStop?.Cancel();
-        _whisperPollStop?.Dispose();
-        _whisperPollStop = CancellationTokenSource.CreateLinkedTokenSource(_windowToken);
-        var token = _whisperPollStop.Token;
-        _ = RunWindowOperationAsync("语音模型状态", () => PollWhisperStatusAsync(model, token), token);
+        var scope = _whisperPollSlot.Begin(_windowToken);
+        _ = RunWindowOperationAsync("语音模型状态", async () =>
+        {
+            using (scope) await PollWhisperStatusAsync(model, scope.Token);
+        }, scope.Token);
     }
 
     private async Task PollWhisperStatusAsync(string model, CancellationToken token)
@@ -143,7 +157,7 @@ public partial class MainWindow
 
     internal void ApplyWhisperStatus(WhisperStatus status)
     {
-        if (status.Model != Selected(WhisperParseBox, "small")) return;
+        if (status.Model != Selected(WhisperSettingsBox, "small")) return;
         _whisperStatus = status;
         var busy = status.Status is "downloading" or "loading";
         var percent = Math.Clamp(status.Fraction * 100, 0, 100);
@@ -181,8 +195,8 @@ public partial class MainWindow
     {
         if (WhisperPrompt is null) return;
         var status = _whisperStatus;
-        var needed = RecognizeCheck.IsChecked == true && Selected(AsrProviderParseBox, "faster-whisper") != "cloud";
-        var current = status?.Model == Selected(WhisperParseBox, "small");
+        var needed = RecognizeCheck.IsChecked == true && Selected(AsrProviderSettingsBox, "faster-whisper") != "cloud";
+        var current = status?.Model == Selected(WhisperSettingsBox, "small");
         WhisperPrompt.Visibility = needed && current && status is not null &&
             (!status.Downloaded || status.Status is "downloading" or "loading" or "failed" or "load_failed")
             ? Visibility.Visible : Visibility.Collapsed;

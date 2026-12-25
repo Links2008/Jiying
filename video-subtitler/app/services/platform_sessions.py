@@ -8,7 +8,7 @@ from http.cookiejar import Cookie, MozillaCookieJar
 from urllib.parse import urlsplit
 
 from ..core.errors import AppError, Codes
-from ..core.paths import data_dir
+from ..core.paths import data_dir, replace_with_retry
 
 DOMAINS = {'douyin': ('douyin.com', 'iesdouyin.com'),
            'xiaohongshu': ('xiaohongshu.com', 'xhslink.com')}
@@ -57,7 +57,7 @@ def save_session(platform, cookies):
         with tempfile.NamedTemporaryFile(dir=target.parent, suffix='.tmp', delete=False) as file:
             temporary = file.name
         jar.save(temporary, ignore_discard=True, ignore_expires=True)
-        os.replace(temporary, target)
+        replace_with_retry(target.__class__(temporary), target)
     except OSError:
         raise AppError(Codes.DISK_FAILED, '官网会话保存失败，请重试', retryable=True) from None
     finally:
@@ -74,9 +74,13 @@ def load_session(ydl, url):
         return False
     jar = MozillaCookieJar(str(target))
     try:
-        jar.load(ignore_discard=True)
-    except OSError:
-        return False
+        with target.open('r', encoding='utf-8-sig', errors='replace') as stream:
+            jar._really_load(stream, str(target), ignore_discard=True, ignore_expires=False)
+    except (OSError, UnicodeError, ValueError):
+        try:
+            jar.load(ignore_discard=True)
+        except (OSError, UnicodeError, ValueError):
+            return False
     loaded = False
     for cookie in jar:
         if allows_domain(platform, cookie.domain) and not cookie.is_expired():

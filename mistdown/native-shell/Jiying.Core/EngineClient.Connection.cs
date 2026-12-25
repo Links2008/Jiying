@@ -13,6 +13,7 @@ internal sealed partial class EngineClient
     private static readonly HttpClient ScanClient = NewLoopbackClient(Timeout.InfiniteTimeSpan);
     private readonly SemaphoreSlim _connectLock = new(1, 1);
     private readonly object _connectionStateLock = new();
+    private int _connectUsers;
     private int? _port;
     private string? _sessionToken;
     private long _connectionVersion;
@@ -41,9 +42,18 @@ internal sealed partial class EngineClient
 
     public async Task<bool> EnsureConnectedAsync(bool startIfMissing, CancellationToken token)
     {
-        await _connectLock.WaitAsync(token);
+        lock (_connectionStateLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            ++_connectUsers;
+        }
+        var acquired = false;
         try
         {
+            await _connectLock.WaitAsync(token);
+            acquired = true;
+            lock (_connectionStateLock)
+                if (_disposed) return false;
             ConnectionHint = "";
             var (current, version, currentToken) = ConnectionSnapshot();
             if (!File.Exists(_enginePath))
@@ -68,41 +78,128 @@ internal sealed partial class EngineClient
             if (!TrySetPort(found, ref version, found == session?.Port ? session?.Token : null)) return false;
             if (found.HasValue) return true;
             if (!startIfMissing) return false;
-            if (!await PrepareEngineStartAsync(token)) return false;
+            var (canProceed, alreadyStarting) = await PrepareEngineStartAsync(token);
+            if (!canProceed) return false;
 
-            lock (_connectionStateLock)
+            if (!alreadyStarting)
             {
-                token.ThrowIfCancellationRequested();
-                if (_connectionVersion != version) return false;
-                if (DateTime.UtcNow - _lastSpawn > TimeSpan.FromSeconds(3))
+                var shouldSpawn = false;
+                lock (_connectionStateLock)
                 {
-                    _lastSpawn = DateTime.UtcNow;
-                    using var started = Process.Start(new ProcessStartInfo(_enginePath)
+                    token.ThrowIfCancellationRequested();
+                    if (_connectionVersion != version) return false;
+                    if (DateTime.UtcNow - _lastSpawn > TimeSpan.FromSeconds(3))
                     {
-                        WorkingDirectory = Path.GetDirectoryName(_enginePath)!,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    });
+                        _lastSpawn = DateTime.UtcNow;
+                        shouldSpawn = true;
+                    }
                 }
+                Process? started = null;
+                try
+                {
+                    if (shouldSpawn)
+                    {
+                        try
+                        {
+                            started = Process.Start(new ProcessStartInfo(_enginePath)
+                            {
+                                WorkingDirectory = Path.GetDirectoryName(_enginePath)!,
+                                UseShellExecute = false,
+                                CreateNoWindow = true
+                            });
+                        }
+                        catch (System.ComponentModel.Win32Exception ex)
+                        {
+                            ConnectionHint = $"无法启动本地引擎（错误码 0x{ex.NativeErrorCode:X8}），请检查是否被安全软件拦截或安装文件是否完整。";
+                            return false;
+                        }
+                    }
+
+                    // 放宽首次冷启动等待至 60 秒，兼容低配机械盘与杀软首次扫描；若子进程早退则立即终止等待。
+                    var startup = Stopwatch.StartNew();
+                    while (startup.Elapsed < TimeSpan.FromSeconds(60))
+                    {
+                        if (started is not null)
+                        {
+                            try
+                            {
+                                if (started.HasExited)
+                                {
+                                    ConnectionHint = $"本地引擎启动后提前退出（退出码 {started.ExitCode}），请检查是否缺少运行组件或被安全软件拦截。";
+                                    return false;
+                                }
+                            }
+                            catch (InvalidOperationException) { }
+                        }
+                        // 启动首秒高密度短轮询捕捉就绪瞬间，随后逐步拉长间隔降低开销。
+                        var elapsed = startup.Elapsed;
+                        var early = elapsed < TimeSpan.FromSeconds(2);
+                        var delayMs = elapsed < TimeSpan.FromMilliseconds(800) ? 25 : (early ? 50 : 500);
+                        await Task.Delay(delayMs, token).ConfigureAwait(false);
+                        session = EngineSession.Read(_enginePath);
+                        found = session is not null && (!early || IsLoopbackListening(session.Port))
+                            && await PairedEngineReadyAsync(session.Port, session.Token, token)
+                            ? session.Port : null;
+                        token.ThrowIfCancellationRequested();
+                        if (found.HasValue)
+                        {
+                            if (!TrySetPort(found, ref version, session?.Token)) return false;
+                            return true;
+                        }
+                        lock (_connectionStateLock)
+                        {
+                            if (_disposed || _connectionVersion != version) return false;
+                        }
+                    }
+                    ConnectionHint = "本地引擎在 60 秒内没有就绪，请检查防火墙或安全软件是否拦截了本机回环通信。";
+                    return false;
+                }
+                finally { started?.Dispose(); }
             }
 
-            var startup = Stopwatch.StartNew();
-            while (startup.Elapsed < TimeSpan.FromSeconds(30))
+            var waitExisting = Stopwatch.StartNew();
+            var nextAliveCheck = TimeSpan.FromSeconds(1);
+            while (waitExisting.Elapsed < TimeSpan.FromSeconds(60))
             {
-                // 登记文件可能早于端口监听，启动初期短探测，慢启动恢复常规节奏。
-                var early = startup.Elapsed < TimeSpan.FromSeconds(2);
-                await Task.Delay(early ? 50 : 500, token).ConfigureAwait(false);
+                var elapsed = waitExisting.Elapsed;
+                var early = elapsed < TimeSpan.FromSeconds(2);
+                var delayMs = elapsed < TimeSpan.FromMilliseconds(800) ? 25 : (early ? 50 : 500);
+                await Task.Delay(delayMs, token).ConfigureAwait(false);
                 session = EngineSession.Read(_enginePath);
                 found = session is not null && (!early || IsLoopbackListening(session.Port))
                     && await PairedEngineReadyAsync(session.Port, session.Token, token)
                     ? session.Port : null;
                 token.ThrowIfCancellationRequested();
-                if (!TrySetPort(found, ref version, session?.Token)) return false;
-                if (found.HasValue) return true;
+                if (found.HasValue)
+                {
+                    if (!TrySetPort(found, ref version, session?.Token)) return false;
+                    return true;
+                }
+                if (elapsed >= nextAliveCheck)
+                {
+                    nextAliveCheck = elapsed + TimeSpan.FromSeconds(2);
+                    if (!HasSamePathEngineProcess())
+                    {
+                        ConnectionHint = "正在启动的本地引擎已提前退出，请稍候自动重连或检查安全软件拦截。";
+                        return false;
+                    }
+                }
+                lock (_connectionStateLock)
+                {
+                    if (_disposed || _connectionVersion != version) return false;
+                }
             }
+            ConnectionHint = "本地引擎在 60 秒内没有就绪，请检查防火墙或安全软件是否拦截了本机回环通信。";
             return false;
         }
-        finally { _connectLock.Release(); }
+        finally
+        {
+            if (acquired) _connectLock.Release();
+            lock (_connectionStateLock)
+            {
+                if (--_connectUsers == 0 && _disposed) _connectLock.Dispose();
+            }
+        }
     }
 
     public void Disconnect() => Port = null;
@@ -129,7 +226,7 @@ internal sealed partial class EngineClient
     {
         lock (_connectionStateLock)
         {
-            if (_connectionVersion != expectedVersion) return false;
+            if (_disposed || _connectionVersion != expectedVersion) return false;
             _port = port;
             _sessionToken = port.HasValue ? sessionToken : null;
             expectedVersion = ++_connectionVersion;
@@ -163,9 +260,12 @@ internal sealed partial class EngineClient
         catch (HttpRequestException) { return false; }
     }
 
-    private async Task<bool> PrepareEngineStartAsync(CancellationToken token)
+    private async Task<(bool CanProceed, bool AlreadyStarting)> PrepareEngineStartAsync(CancellationToken token)
     {
         var running = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(_enginePath));
+        var currentSessionId = Process.GetCurrentProcess().SessionId;
+        var currentExeName = Path.GetFileName(Environment.ProcessPath) ?? "Jiying.Native.exe";
+        var alreadyStarting = false;
         try
         {
             foreach (var process in running)
@@ -173,31 +273,35 @@ internal sealed partial class EngineClient
                 string? path;
                 try
                 {
+                    // 仅核查当前用户会话内的同名进程，避免多用户共享机相互阻塞。
+                    if (process.SessionId != currentSessionId) continue;
                     // Windows 可能暂时保留已经退出的进程记录。
                     if (process.Threads.Count == 0) continue;
-                    path = process.MainModule?.FileName;
+                    path = EngineSession.TryGetProcessImagePath(process);
                 }
                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
                 {
-                    ConnectionHint = "无法确认已有引擎的路径，请关闭旧版即影后重试。";
-                    return false;
+                    // 受限账号或 EDR 拦截查询时不再误锁死所有后续启动。
+                    continue;
                 }
                 if (path is null) continue;
-                if (Path.GetFullPath(path).Equals(Path.GetFullPath(_enginePath), StringComparison.OrdinalIgnoreCase))
+                if (EngineSession.PathsReferToSameFile(path, _enginePath))
                 {
-                    ConnectionHint = "当前版本引擎正在启动，请稍后自动重连。";
-                    return false;
+                    // 同路径引擎已在启动中：不重复拉起进程，直接进入高频就绪等待循环，省去 5s 轮询空窗。
+                    alreadyStarting = true;
+                    continue;
                 }
                 var oldInstall = Directory.GetParent(Path.GetDirectoryName(path)!)?.FullName;
-                if (oldInstall is null || !File.Exists(Path.Combine(oldInstall, "Jiying.Native.exe")))
+                if (oldInstall is null || (!File.Exists(Path.Combine(oldInstall, "Jiying.Native.exe"))
+                    && !File.Exists(Path.Combine(oldInstall, currentExeName))))
                 {
                     ConnectionHint = "检测到另一份即影引擎，请关闭它后重试。";
-                    return false;
+                    return (false, false);
                 }
                 if (AppRunningIn(oldInstall))
                 {
                     ConnectionHint = "旧版即影窗口仍在运行。关闭旧窗口后，新版会自动切换引擎。";
-                    return false;
+                    return (false, false);
                 }
                 var session = EngineSession.Read(path);
                 if (session is not null)
@@ -205,7 +309,7 @@ internal sealed partial class EngineClient
                     if (session.ProcessId != process.Id || !await AskEngineToExitAsync(session, token))
                     {
                         ConnectionHint = "旧版引擎仍有任务或无法确认任务状态。任务结束后会自动切换。";
-                        return false;
+                        return (false, false);
                     }
                 }
                 else
@@ -214,7 +318,7 @@ internal sealed partial class EngineClient
                     if (port is null || await HasActiveTasksAsync(port.Value, token))
                     {
                         ConnectionHint = "旧版引擎仍有任务或无法确认任务状态。任务结束后会自动切换。";
-                        return false;
+                        return (false, false);
                     }
                 }
                 try
@@ -227,32 +331,61 @@ internal sealed partial class EngineClient
                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException)
                 {
                     ConnectionHint = "旧版引擎尚未退出，请稍后自动重试。";
-                    return false;
+                    return (false, false);
                 }
             }
-            return true;
+            return (true, alreadyStarting);
+        }
+        finally { foreach (var process in running) process.Dispose(); }
+    }
+
+    private bool HasSamePathEngineProcess()
+    {
+        var currentSessionId = Process.GetCurrentProcess().SessionId;
+        var running = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(_enginePath));
+        try
+        {
+            foreach (var process in running)
+            {
+                try
+                {
+                    if (process.SessionId != currentSessionId || process.Threads.Count == 0) continue;
+                    if (EngineSession.PathsReferToSameFile(EngineSession.TryGetProcessImagePath(process), _enginePath))
+                        return true;
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            }
+            return false;
         }
         finally { foreach (var process in running) process.Dispose(); }
     }
 
     internal static bool AppRunningIn(string directory)
     {
-        var apps = Process.GetProcessesByName("Jiying.Native");
-        try
+        var currentSessionId = Process.GetCurrentProcess().SessionId;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Jiying.Native" };
+        if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is { Length: > 0 } currentName)
+            names.Add(currentName);
+        foreach (var name in names)
         {
-            foreach (var app in apps)
+            var apps = Process.GetProcessesByName(name);
+            try
             {
-                try
+                foreach (var app in apps)
                 {
-                    if (app.Threads.Count == 0) continue;
-                    if (string.Equals(Path.GetDirectoryName(app.MainModule?.FileName), directory,
-                                      StringComparison.OrdinalIgnoreCase)) return true;
+                    try
+                    {
+                        if (app.SessionId != currentSessionId) continue;
+                        if (app.Threads.Count == 0) continue;
+                        if (string.Equals(Path.GetDirectoryName(EngineSession.TryGetProcessImagePath(app)), directory,
+                                          StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { continue; }
                 }
-                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return true; }
             }
-            return false;
+            finally { foreach (var app in apps) app.Dispose(); }
         }
-        finally { foreach (var app in apps) app.Dispose(); }
+        return false;
     }
 
     internal static async Task<bool> HasActiveTasksAsync(int port, CancellationToken token)

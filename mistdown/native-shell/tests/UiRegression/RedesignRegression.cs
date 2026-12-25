@@ -27,14 +27,15 @@ internal static class RedesignRegression
             new() { Text = text, SourceText = reference, SourceLanguage = "en" };
         window.Width = 1160;
         window.Height = 720;
-        window.Left = window.Top = 0;
+        if (Environment.GetEnvironmentVariable("JIYING_OFFSCREEN") != "1") window.Left = window.Top = 0;
         window.Title = "即影原版材质预览（隔离）";
         await Task.Delay(200);
         foreach (var mode in new[] { "light", "dark" })
         {
             ui.Theme = mode;
             window.ApplyAppearance();
-            check(window.BackgroundImage.Source is BitmapSource &&
+            check(await UiTiming.Until(() => window.BackgroundImage.Source is BitmapSource &&
+                  ReferenceEquals(window.BackgroundImage.Source, mode == "light" ? window.LightArtwork : window.DarkArtwork)) &&
                   window.FindName("MistLayer") is not null && window.FindName("GrainLayer") is not null,
                   "原来的磨砂材质与纹理已恢复 " + mode);
             window.ShowView("settings");
@@ -58,7 +59,6 @@ internal static class RedesignRegression
             window.SettingsScroller.ScrollToTop();
             window.LoadSubtitleEditor(Content(translated, source));
             window.SubtitleDialogTitle.Text = "修改字幕 · 中文";
-            window.SavedSubtitleText = translated;
             window.SetSubtitleBusy(false, "修改完成后保存，可直接重新生成视频。");
             window.OpenModal(window.SubtitleDialog);
             await Task.Delay(300);
@@ -69,8 +69,9 @@ internal static class RedesignRegression
             check(rows.Items.OfType<SubtitleCue>().All(c => c.ReferenceText != "未找到对应原文"), "逐条原文与译文真实对齐 " + mode);
             var first = (DataGridRow)rows.ItemContainerGenerator.ContainerFromIndex(0);
             var input = Descendants(first).OfType<TextBox>().Single();
-            input.Text = "可以直接点击文字修正字幕。";
-            check(window.SubtitleTextBox.Text.Contains("可以直接点击文字修正字幕。"), "点击行内输入同步保存稿 " + mode);
+            input.SetCurrentValue(TextBox.TextProperty, "可以直接点击文字修正字幕。");
+            check(((SubtitleCue)rows.Items[0]).Text == input.Text && window.SubtitleTextBox.Text == translated,
+                "行内输入更新当前字幕且无需重新生成完整保存稿 " + mode);
             Capture("字幕编辑中-" + mode);
             window.EditingSubtitle = null;
             window.CloseModal();

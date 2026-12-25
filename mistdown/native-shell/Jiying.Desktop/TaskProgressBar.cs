@@ -35,7 +35,7 @@ public sealed class TaskProgressBar : ProgressBar
         var from = _fill.ScaleX;
         var to = Maximum > Minimum ? Math.Clamp((Value - Minimum) / (Maximum - Minimum), 0, 1) : 0;
         animate &= ReferenceEquals(_paintedTask, DataContext) && IsLoaded && IsVisible &&
-                   SystemParameters.ClientAreaAnimation && to - from >= .002;
+                   DesktopRendering.Animations && to - from >= .002;
         _paintedTask = DataContext;
         _fill.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         if (animate)

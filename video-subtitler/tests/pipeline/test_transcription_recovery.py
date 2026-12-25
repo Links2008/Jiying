@@ -50,7 +50,9 @@ def test_cloud_error_in_the_middle_of_long_audio_retries_only_unfinished_parts(t
     audio = wav_file(tmp_path / 'audio.wav', 23)
     calls = []
     def post(*args, **kwargs):
-        calls.append(True)
+        # 每秒样本值不同，用实际发出的首帧和帧数核对重试位置。
+        with wave.open(kwargs['files']['file'][1], 'rb') as part:
+            calls.append((struct.unpack('<h', part.readframes(1))[0], part.getnframes()))
         if len(calls) == 2:
             return response({'error': {'message': '模拟短暂过载'}})
         return response({'text': 'Complete speech.', 'language': 'en',
@@ -63,8 +65,13 @@ def test_cloud_error_in_the_middle_of_long_audio_retries_only_unfinished_parts(t
     assert error.value.code == Codes.ASR_FAILED
     assert len(list((tmp_path / 'parts').glob('*.json'))) == 1
     result = transcribe_long_audio(worker, audio, settings, tmp_path / 'parts')
-    assert len(calls) == 4
-    assert [(s.start, s.end) for s in result.segments] == [(0, 1), (10, 11), (20, 21)]
+    # 云端短片将 23 秒均分为三份，10 秒是上限。第二片应重试，第一片应命中断点。
+    assert [first for first, _ in calls] == [1, 8, 8, 16]
+    assert calls[1] == calls[2]
+    lengths = [count for _, count in (calls[0], calls[2], calls[3])]
+    assert sum(lengths) == 23 * 16000 and max(lengths) - min(lengths) <= 2
+    offsets = (0, lengths[0] / 16000, sum(lengths[:2]) / 16000)
+    assert [(s.start, s.end) for s in result.segments] == [(t, t + 1) for t in offsets]
 
 
 def test_local_model_loading_and_decode_use_the_same_settings_snapshot(tmp_path, monkeypatch):

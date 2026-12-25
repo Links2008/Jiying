@@ -15,6 +15,18 @@ def is_douyin_url(url: str) -> bool:
     return (urlsplit(url).hostname or "").lower() in _DOUYIN_HOSTS
 
 
+def is_youtube_url(url: str) -> bool:
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    return parts.scheme in ("http", "https") and (host in ("youtu.be", "youtube.com") or host.endswith(".youtube.com"))
+
+
+def is_xhs_url(url: str) -> bool:
+    return (urlsplit(url).hostname or "").lower() in {
+        "xiaohongshu.com", "www.xiaohongshu.com", "m.xiaohongshu.com", "xhslink.com", "www.xhslink.com"
+    }
+
+
 def douyin_video_id(url: str) -> str | None:
     if not is_douyin_url(url):
         return None

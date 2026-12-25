@@ -90,7 +90,7 @@ def test_rerender_retains_cancellation_through_cleanup(ready, monkeypatch):
         cancel.cancel(task["id"])
         raise AppError(Codes.TASK_CANCELLED, "模拟取消")
 
-    def cleanup(tid):
+    def cleanup(tid, *, keep_video):
         observed.append((ready.store.get_task(tid)["status"], cancel.is_cancelled(tid)))
 
     monkeypatch.setattr(ready.runner, "_stage_render", render)
@@ -103,7 +103,7 @@ def test_rerender_retains_cancellation_through_cleanup(ready, monkeypatch):
 
 def test_cancellation_during_rerender_cleanup_is_not_lost(ready, monkeypatch):
     monkeypatch.setattr(ready.runner, "_stage_render", lambda *_: [ready.output])
-    monkeypatch.setattr(ready.runner, "_cleanup_tmp", cancel.cancel)
+    monkeypatch.setattr(ready.runner, "_cleanup_tmp", lambda tid, *, keep_video: cancel.cancel(tid))
     ready.runner.rerender_subtitles(ready.task["id"], "zh")
     task = ready.store.get_task(ready.task["id"])
     assert task["status"] == "cancelled"
@@ -236,21 +236,37 @@ def test_unknown_registered_inputs_are_retained_when_cleanup_cannot_read_store(r
     assert "编辑后的字幕" in ready.subtitle.read_text(encoding="utf-8-sig")
 
 
-def test_cross_device_publication_registers_only_complete_output(ready, monkeypatch):
+@pytest.mark.parametrize("source_locked", [False, True])
+def test_cross_device_publication_registers_only_complete_output(ready, monkeypatch, source_locked):
     source = ready.video.parent / ready.output.name
     source.write_bytes(b"new complete encoded output")
     original_replace = artifacts.os.replace
+    staged_commits = []
 
     def cross_device(src, dst):
         if Path(src) == source:
             raise OSError(errno.EXDEV, "模拟跨盘输出")
+        if Path(dst) == ready.output:
+            assert not staged_commits, "临时副本已提交，不能重复发布"
+            staged_commits.append(Path(src))
         return original_replace(src, dst)
+
+    if source_locked:
+        original_unlink = Path.unlink
+
+        def locked_unlink(path, *args, **kwargs):
+            if path == source:
+                raise PermissionError("模拟源片在发布后仍被占用")
+            return original_unlink(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "unlink", locked_unlink)
 
     monkeypatch.setattr(artifacts.os, "replace", cross_device)
     result = ready.runner._publish_file(ready.task["id"], source, ready.output.parent, "output")
     assert result == ready.output
     assert result.read_bytes() == b"new complete encoded output"
-    assert not source.exists()
+    assert len(staged_commits) == 1
+    assert source.exists() is source_locked
     assert not list(ready.output.parent.glob(".publish-*.tmp"))
     assert sum(row["path"] == str(result) for row in ready.store.list_artifacts(ready.task["id"])) == 1
 

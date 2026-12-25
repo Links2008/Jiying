@@ -6,8 +6,8 @@
   },
   {
     "path": ".github/workflows/ci.yml",
-    "sha256": "de17bbcd966b65c46fb5a0857fc32db2f24eb99c9422b44fbf6b4e4dea9faec3",
-    "size": 3425
+    "sha256": "71697531a7cf28cf9986d5c348ae018d99c0bcab20de09924d146f2c4da48cc3",
+    "size": 3344
   },
   {
     "path": ".github/workflows/installer-pages.yml",
@@ -21,13 +21,13 @@
   },
   {
     "path": "AGENTS.md",
-    "sha256": "01972fea40aba3f43e410340f42be68a3a52c5a298b4acbcaacce359f12e9948",
-    "size": 1302
+    "sha256": "86bb73cef0030d822f6cd88380774c19e6c0cd063f41236629dbd3d1231c98bb",
+    "size": 1350
   },
   {
     "path": "Directory.Build.props",
-    "sha256": "8af39a2ab8c7f49e109a1b7cdcc6052e304d7684e4c643af5a621df1b42cb211",
-    "size": 184
+    "sha256": "c8d9c86c7406ebb9bcb1b4cb612db68b4d771845729a8b5b062750219fac6fa5",
+    "size": 179
   },
   {
     "path": "Jiying.sln",
@@ -41,8 +41,8 @@
   },
   {
     "path": "README.md",
-    "sha256": "9b420461cc868dcb0105c82f5eda4c0cbdee0621d0f4c61fe77e53176f933c4a",
-    "size": 8100
+    "sha256": "08b223c46f01e45d243d6a63d73a91d15b567f76294925b82ca701882e5b6bc9",
+    "size": 8617
   },
   {
     "path": "assets/jiying-logo.png",
@@ -71,8 +71,8 @@
   },
   {
     "path": "global.json",
-    "sha256": "6a8e9044030d136bd4c04fff9684111a3478b27559bfb6d19e4d380f0de91510",
-    "size": 116
+    "sha256": "ce61f5ae207d33d00594c77c5999c7f0dc66434e85a85f38090335d588438974",
+    "size": 109
   },
   {
     "path": "index.html",
@@ -80,29 +80,9 @@
     "size": 3068
   },
   {
-    "path": "mistdown/Jiying.spec",
-    "sha256": "fcdb529c96647c6eb76ff71842a50879d36b5b803b6f5667dbc13a9d8fe6f12d",
-    "size": 808
-  },
-  {
-    "path": "mistdown/app.py",
-    "sha256": "58ae5b2be8632d246fabb89b83e78150917e5352fe23e48e33872b536c9968e9",
-    "size": 32777
-  },
-  {
     "path": "mistdown/etch-bg.jpg",
     "sha256": "4418c12a849c38f8a89d3db58cd582b2aff0dc498ef9105a51c253991098df7e",
     "size": 424694
-  },
-  {
-    "path": "mistdown/hermes-bg.jpg",
-    "sha256": "bdff7a2627ded6c36707d3d66b2b446e3ae997222991ed919f09263ca93267bd",
-    "size": 735938
-  },
-  {
-    "path": "mistdown/index.html",
-    "sha256": "c77b6520a5ff20bc5a5c6f846ed48e562ee4e46a2cc093bbb66d83331c1ae125",
-    "size": 143425
   },
   {
     "path": "mistdown/jiying.ico",
@@ -111,23 +91,23 @@
   },
   {
     "path": "mistdown/native-shell/Jiying.Core/EngineClient.Connection.cs",
-    "sha256": "f12fb2e3cafb7829fcf055377429cca31ba1f5958c22ee90fe94a4e3d665dca1",
-    "size": 16043
+    "sha256": "e3288df611b5a382f961ef2e9e43b5aa447f42f073cb3870bebd11615bf764c6",
+    "size": 22845
   },
   {
     "path": "mistdown/native-shell/Jiying.Core/EngineClient.cs",
-    "sha256": "cd644db28267de7b2c4b13d7974e8bf8a5f7d59a904b05e453031dc97909e718",
-    "size": 18438
+    "sha256": "49fbd682d35b485f7641329fc5565796bed61cd36a984a43c2d1cbf2676d79d6",
+    "size": 25563
   },
   {
     "path": "mistdown/native-shell/Jiying.Core/EngineModels.cs",
-    "sha256": "a3b110c79b4afd21bd5a9a41dee9aa035bfc4bf76667375798d94765b0805675",
-    "size": 24400
+    "sha256": "b289c4d42dce2227a4b53eb9a3c9818dbce5207b64c97bf1886f94a099726bfb",
+    "size": 30791
   },
   {
     "path": "mistdown/native-shell/Jiying.Core/EngineSession.cs",
-    "sha256": "9aac83653e549a44df778935b115b45195b0e49a8c403212389ffa103c758825",
-    "size": 4264
+    "sha256": "3fa54575206ddd54aa7a0a175827a1a4b08a50691c8634d5feae172f0056f647",
+    "size": 7336
   },
   {
     "path": "mistdown/native-shell/Jiying.Core/Jiying.Core.csproj",
@@ -135,14 +115,19 @@
     "size": 596
   },
   {
+    "path": "mistdown/native-shell/Jiying.Core/LatestOperationSlot.cs",
+    "sha256": "92b01b95e79db4c3cd0afff6952af9a09a3e6a6d2ed3f997403f729d14de5f3c",
+    "size": 2764
+  },
+  {
     "path": "mistdown/native-shell/Jiying.Core/SubtitleDocument.cs",
-    "sha256": "c7bc488431e6b44b0180f982a8d8c6df54cc90d9dfd372db0b429ae065539dd2",
-    "size": 4801
+    "sha256": "54fbab8f5523904d2a17a43ad96742802d35aebe9971b848df6a17030b7b018d",
+    "size": 8733
   },
   {
     "path": "mistdown/native-shell/Jiying.Core/TaskListViewModel.cs",
-    "sha256": "4476e0df97ce2ae33fd24c36e3576343df50ef3064f2a8731bcd63fcae3ed3b9",
-    "size": 5062
+    "sha256": "4f23329483cbeff6e735d8ff42dfae1f04abd77672af6ed52cd46eebd98a5139",
+    "size": 7056
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/App.xaml",
@@ -151,8 +136,8 @@
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/App.xaml.cs",
-    "sha256": "b01ae5530368affd4f90da772b976e903619b15f8b870c80ef454d1f55c79734",
-    "size": 6235
+    "sha256": "d2af050485fb1595bf794d5ba95ae00f3bbbe83ec528ff81ece7ac040eb9d97f",
+    "size": 9681
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/Assets/Fonts/JetBrainsMono-Medium.ttf",
@@ -201,8 +186,13 @@
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/DesktopDiagnostics.cs",
-    "sha256": "7163014d8dabecc8a79822937d644a0e867c47227abbf5e3fc4a83057e43bfa2",
-    "size": 1526
+    "sha256": "47f28c3a8dcc287087e519418e6bd1ab2f4d42c412d898fdcf4c6bacbad4ea64",
+    "size": 1793
+  },
+  {
+    "path": "mistdown/native-shell/Jiying.Desktop/DesktopRendering.cs",
+    "sha256": "31115bd6a1b9512a035e936230f8e48c637863bda782aa05128a805198d32d79",
+    "size": 1620
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/ExpansionTransition.cs",
@@ -211,98 +201,113 @@
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/FrameOcr.cs",
-    "sha256": "0ae32767dd0be5274d59fce7ce37aa5e37885ff6fa1447568c9cb02939d47cef",
-    "size": 8022
+    "sha256": "f8d9182343e138345705be3c431ae70958fe61d5d44d048b03f5f828f7330ec6",
+    "size": 9492
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/Jiying.Desktop.csproj",
-    "sha256": "ecb46b188f3bb87badbb1281bd7ea31327d6ba4366b3fc330a7727f85c1707f1",
-    "size": 2185
+    "sha256": "bf61c2d0fe00cefd560e773a338e759b3303291476c4cf09a8a4d5eb4376b06d",
+    "size": 4433
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.Appearance.cs",
-    "sha256": "4e235c536cd1650414438782cddcdabf67c2e012f26c11dac7722bd9f79f18c9",
-    "size": 25014
+    "sha256": "8502333367e1d9bc192aafb74a1508866215aaba5eb7d6abddb8546efe45b032",
+    "size": 35423
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.Components.cs",
-    "sha256": "5a2e25c84c1198b3eace53cb96c07920a6f5334cbf1ab7bfbf103a090039d623",
-    "size": 9640
+    "sha256": "e8e6ecd04eb65ebcc75e4026f6965aba65805753b58937df5cbfa7fe0d1cce4d",
+    "size": 10265
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.Feedback.cs",
-    "sha256": "e1e45fef5fb2576d23510c788ea6b4d71946633c91b68c86325c66a30735c451",
-    "size": 8931
+    "sha256": "3e1a2984792cdd5f1c9cce185e962cba98f8637ef7a331393db31786c91bbd59",
+    "size": 9420
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.Fonts.cs",
-    "sha256": "90198424a02afd61f53cbc7cbc002449421feec51af6a1df34308111df0b4161",
-    "size": 2820
+    "sha256": "723582fb75d8c875857466369a3fe26a83e9764cebd5f8d7b2c4687869fbde15",
+    "size": 3602
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.Motion.cs",
-    "sha256": "ca7b647633970ba3aa0350298d904dbbc5fce27c2f89b8b4cabe72abf6345e7b",
-    "size": 6097
+    "sha256": "4af23dd7b58cd1a85a2522f4ed3e3b521b6be54800151803f90d74cc1f492e6a",
+    "size": 6124
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.Navigation.cs",
-    "sha256": "084f264619c39132a04a4618715f9343c0ad081e55d7c25fe329390ecb9f6b31",
-    "size": 8037
+    "sha256": "9c643f7ffd398c284b2686076a182db53215e2ea5897c5465f7032dec4356684",
+    "size": 7473
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.OutputDirectory.cs",
-    "sha256": "fa52fdc8d176d7ab9a64f75d8e2a8e468ede7a66de6552b47d0a4dbc40b1be07",
-    "size": 2422
+    "sha256": "099302972ebe5db5d2edc0a9cc596b1fb59636c2cb9519c43b72f1bdd8cc0487",
+    "size": 3502
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.PlatformLogin.cs",
-    "sha256": "4744941e0d0151fe7f2283d2774bf81452c50d3b9201d75d16bd4db8b01b6be4",
-    "size": 9453
+    "sha256": "5d56c3297968ac2fad1f9afd699152acbc45175e7faafc0850f8b9acad8c88e8",
+    "size": 15495
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.Probe.cs",
-    "sha256": "1fb6101e2cd4761d1d7780ec0926842c8c38c078d97f607752207f21ffdcc147",
-    "size": 16726
+    "sha256": "cd882bbb5b66a0f76387361b50bb463e7255fc081c4f754c919e474d37f06da1",
+    "size": 20276
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.Scrolling.cs",
-    "sha256": "b4267170dca2e0d924964bf7923d655942f8554575023bca8db7c207e02b406d",
-    "size": 4025
+    "sha256": "4a8c247205c4ae1f3b9435195441b18ff7b3a03abab00fe42eb6cfd037d9e855",
+    "size": 4453
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.Settings.cs",
-    "sha256": "c1167b86700e3aace9b0f5626672b83fef1cadab249a407692493ab6d496f7ef",
-    "size": 22163
+    "sha256": "2e15a4a36aa191f3642f5dbb1a2883cd2a6d3c6aa0c910db26dae613057ac521",
+    "size": 22355
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.SubtitleOptions.cs",
-    "sha256": "60ae6ee1c3484d112cb118107cfcd697ebd34eb4ccc53a3857050bf2f7719b0e",
-    "size": 11381
+    "sha256": "efcc89158206ee172b2945d3b0ca5456b7b82fa6f025305d7b1c3ca97fc1e2bb",
+    "size": 13807
+  },
+  {
+    "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.SubtitlePlayback.cs",
+    "sha256": "ca7fe01ca1ec538a3e3994c0f62eef97c0c0c59a4b32e0efe9a37d5b6692b2d7",
+    "size": 12643
+  },
+  {
+    "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.SubtitleStylePreview.cs",
+    "sha256": "0ae84e034f226fb171de2a7250ee50e3658647156445c85b3eec49fc27b193e1",
+    "size": 8567
+  },
+  {
+    "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.SubtitleTimeline.cs",
+    "sha256": "a2a4817d4db444130f0b1a1b36d8121d9bea3f02221a593cb3d58f08798f35a1",
+    "size": 18827
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.Subtitles.cs",
-    "sha256": "afebd233abfc31814c0c71e9c02d761b4d78553697e40fc1cd6f3e096b165e27",
-    "size": 9476
+    "sha256": "e5705745d39f4229006ff3a57e6bad22024f564947ec3f875a207381c4a455ca",
+    "size": 15575
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.TaskActions.cs",
-    "sha256": "30edcaf19f95c58a974ea20050eae0e5727103270d843c8b3720e5ea54fbaf96",
-    "size": 6010
+    "sha256": "cfa2950bf1ec3f0b189d609d2812c520558cbb0ca47d15a8059d41dd6ce63725",
+    "size": 6981
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.Tasks.cs",
-    "sha256": "c115bdef1669f28277894cc75393725c803bd2b55e9691f7a02996c4458f6213",
-    "size": 9480
+    "sha256": "7d3d185444df2eb19b7a8604d08f9a4131bac083430be70a3a032d392fb8dda3",
+    "size": 13161
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.xaml",
-    "sha256": "815142a14ab429c08dc8b3bc19ff134a90e0404060144d96eb45773c9698696a",
-    "size": 109991
+    "sha256": "daf152708bc58a09503f409377045177cd7073ed0b0ad8d688e72b3d1a41f850",
+    "size": 136362
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/MainWindow.xaml.cs",
-    "sha256": "d2b6a1e581f8f4dd0ab6e5865e194d5baaf3b7d35d43ab44facc05f2bd0657a9",
-    "size": 9157
+    "sha256": "02ae85e0c10ea134d68d9366c96038dd353e37543e945b96a9c7e209142596de",
+    "size": 13081
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/NavigationIndicator.cs",
@@ -311,13 +316,13 @@
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/PlatformConnectionWindow.Douyin.cs",
-    "sha256": "6c898ba5f67b87110c0cf2bab47d07fa20408b428f64a70fb405a03fb3f06b1a",
-    "size": 10379
+    "sha256": "25f8b6ff704b4b0ac86b4103f6b654922f3d4f57ca80289d9a1a70534a95ac8f",
+    "size": 6946
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/PlatformConnectionWindow.Xiaohongshu.cs",
-    "sha256": "38df2a97e3dc9a24db0c36f12247735340fb8916b5c10ffb7907a07691bc72bc",
-    "size": 8056
+    "sha256": "3af98b7f4dc7a39278f8a5298fec4897c5d81a6efb01c217b6d018507a936c86",
+    "size": 3650
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/PlatformConnectionWindow.xaml",
@@ -326,38 +331,43 @@
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/PlatformConnectionWindow.xaml.cs",
-    "sha256": "4d106241a863114f8376b075f6dfd4370f7a3b7ca8d14db654344d6997b2e685",
-    "size": 9732
+    "sha256": "795dbaac908c413c3bb34352898f1efa76898777bf685066f1cacdf1041ac422",
+    "size": 20301
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/Program.cs",
-    "sha256": "329b2cb278f52e365e2d570f5a16871d9241d752a9ec41b4206d8b60bee97b67",
-    "size": 861
+    "sha256": "87ad7ea59ee3dcb9b291febfc176c7f56084773e08145d6a77e3e0813a55363f",
+    "size": 2043
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/SelfCheck.cs",
-    "sha256": "c9ddfe4a924d0c333e72b6fe8c6a78d5f40211da944c7fb27b7bb945076e2dce",
-    "size": 2854
+    "sha256": "b4983feae2cdc4ef89ff8211cc653d65154964bfd6f7ba759bdc7801e3647c2f",
+    "size": 3599
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/TaskProgressBar.cs",
-    "sha256": "aa262ec42115e21e2e9b123b4509c067d434a50318229a55d9e8bdf69007cacf",
-    "size": 2222
+    "sha256": "ad2db626f25ed362fe86fe73af0fa558872aa7d56ef88d0428f4ceeea52360d5",
+    "size": 2213
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/Themes/DesktopControls.xaml",
-    "sha256": "5af944ff803fb10a7491ff0012d569a9e1a4b2474705995803b19976bcf0903f",
-    "size": 45273
+    "sha256": "31fc7e1903a1692b688c80b1d2d8bcfdbd7c32d049d130994a699d000472c178",
+    "size": 45897
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/UiSettings.cs",
-    "sha256": "c4696d201639819462ed335e8caa6d492e98436878bf3436753860440af906d6",
-    "size": 3849
+    "sha256": "b70f4437bcf22b9d54540a2196cbce0bd3fb0c395e1d1e796872554c38be12f5",
+    "size": 6733
   },
   {
     "path": "mistdown/native-shell/Jiying.Desktop/WindowsNotifications.cs",
-    "sha256": "9bd8d0c1eac2ff32dca1fa5debc54fc2d770f73d24d1bf3e3fc0ae9e02498ab5",
-    "size": 5685
+    "sha256": "abdecfeeb3d7f5a2bee8624aeb482c7c04c454f7bfbf8d5039d430583947ba43",
+    "size": 9516
+  },
+  {
+    "path": "mistdown/native-shell/Jiying.Desktop/app.manifest",
+    "sha256": "65e8bb500bb8c3fd2d30fb10dfaf624e97af364cd4e7ea9d5c709a3998802d8c",
+    "size": 1135
   },
   {
     "path": "mistdown/native-shell/README.md",
@@ -376,8 +386,8 @@
   },
   {
     "path": "mistdown/native-shell/tests/DesktopRaceRegression/DirtySubtitleRegression.cs",
-    "sha256": "b8d4594195bb2c1f531e3c6eafd4fe224693ebbb84d274109413f0f853ce5b29",
-    "size": 6911
+    "sha256": "13bc481df684fedd25a96887403ef6660d8a59d2f8a114161e8749344614f65b",
+    "size": 13302
   },
   {
     "path": "mistdown/native-shell/tests/DesktopRaceRegression/EventConnectionRegression.cs",
@@ -391,13 +401,18 @@
   },
   {
     "path": "mistdown/native-shell/tests/DesktopRaceRegression/Program.cs",
-    "sha256": "8e1eb158eaa18d151c9baf5e63de5bd103788b453bd688e911e508827a5ef227",
-    "size": 11324
+    "sha256": "b13a14f43298c425f2645408886e5bcd36114a226c840a4a70a2e58651da6406",
+    "size": 11709
   },
   {
     "path": "mistdown/native-shell/tests/DesktopRaceRegression/TaskRefreshRegression.cs",
-    "sha256": "db9009b2c6edb0e4d1b9d996633126baaf20957d49eabd59fb1a0bd742d7087b",
-    "size": 8213
+    "sha256": "635bd08b75debbc2dc9fee07ded1c052a896241715638fb12c3a7006a5fc56bd",
+    "size": 8589
+  },
+  {
+    "path": "mistdown/native-shell/tests/DesktopRaceRegression/WindowShutdownRegression.cs",
+    "sha256": "5f473351559aa63b0d8e32c48d26ecb25fdc3f7d9b88307845eaffbb4d3a7e63",
+    "size": 1562
   },
   {
     "path": "mistdown/native-shell/tests/EditingRegression/EditingRegression.csproj",
@@ -406,8 +421,13 @@
   },
   {
     "path": "mistdown/native-shell/tests/EditingRegression/SubtitleDocumentTests.cs",
-    "sha256": "7ee81a4ca10b5aca1af5b01a378b29b600e39d4fefff391914e342fe2bd56c64",
-    "size": 1779
+    "sha256": "c2d8a96d0b80d3b6fee9f23b0578dc86c3ccfb7465d2e436964440ec1d74c879",
+    "size": 2481
+  },
+  {
+    "path": "mistdown/native-shell/tests/EditingRegression/SubtitlePropertyTests.cs",
+    "sha256": "71c17b2fd8f49d8d065b04fdb773ae02a4448e32c2bcc2306e8543298f6b5362",
+    "size": 17445
   },
   {
     "path": "mistdown/native-shell/tests/EngineArtifactRegression/EngineArtifactRegression.csproj",
@@ -416,8 +436,8 @@
   },
   {
     "path": "mistdown/native-shell/tests/EngineArtifactRegression/NetworkRegression.cs",
-    "sha256": "2cf864468ba1c7beed74eb8aafb4b8b563d296738489ab73662f37d0dc426dcb",
-    "size": 13524
+    "sha256": "8dc4bc655f90769dc1548c26944b4e8157b678404a796b6e656ebfc6b38d3987",
+    "size": 13973
   },
   {
     "path": "mistdown/native-shell/tests/EngineArtifactRegression/Program.cs",
@@ -435,9 +455,14 @@
     "size": 2990
   },
   {
+    "path": "mistdown/native-shell/tests/UiRegression/DialogPerformanceRegression.cs",
+    "sha256": "8aa6998a57663cb9ccc8455659944672e305cff915b90717951bd1a29ce8ddd3",
+    "size": 6749
+  },
+  {
     "path": "mistdown/native-shell/tests/UiRegression/DouyinWebsiteRegression.cs",
-    "sha256": "1e1d9ff38e0121c2c054a1111c0c7830401f8e956d5127a2168288812f77605d",
-    "size": 20566
+    "sha256": "4436edbc80a64ca8127acd76b616694f1e06d953a8276c04e52cecf2ac4a9f76",
+    "size": 20716
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/EngineDiscoveryRegression.cs",
@@ -451,8 +476,8 @@
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/MotionRegression.cs",
-    "sha256": "c403e178c96ec06d2075ea6be5aa5fe53247605557fe2f49b5b22f1a346f560a",
-    "size": 10068
+    "sha256": "b7eea85ed30224eeeaa0236169ac1c842604bd06c244a828fd2efbb44474ba67",
+    "size": 10585
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/NativeWindowCapture.cs",
@@ -461,8 +486,8 @@
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/NavOutlineRegression.cs",
-    "sha256": "6789f16f0fa4e4a61a01a8cb904d839653ea583551120531269b439926ce9b04",
-    "size": 9229
+    "sha256": "eb50ae891d1fd8fce328eca5199101d369f5ce266efa58324848487cff017d2c",
+    "size": 9136
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/NavigationRegression.cs",
@@ -476,18 +501,18 @@
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/Program.cs",
-    "sha256": "95c61b7c27128a146a7b1a0820fe09c60f73db37a70344ccef67358ce7dea65f",
-    "size": 92066
+    "sha256": "a7f1b853ff48dd109a8a57c5495b93bab2700269ed7323166e2e1316ef3b7b47",
+    "size": 103121
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/QrLoadingRegression.cs",
-    "sha256": "e0cacd5d166c5e6f4edc110f5c530dbe3ea5abffc7ed1c6740450a21841c2b0e",
-    "size": 5383
+    "sha256": "a5ac185d6ddf82ca916b2d6d18901d477e61df37f1b7dacf08cfc361f7da72b6",
+    "size": 5529
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/RedesignRegression.cs",
-    "sha256": "b3b2e71bc13616085dd7b48576555863c40e5a710c5cb44135366e25863fedd6",
-    "size": 5948
+    "sha256": "cad60ce852ed6f4df9724e5013190b6c1d03a8cd9bcf75a24d48b5e1ed4e095b",
+    "size": 6214
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/ResultMotionRegression.cs",
@@ -496,18 +521,18 @@
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/ScrollRegression.cs",
-    "sha256": "fbba132dec4b2c2ec95d302cbc9da38d0f31f3f4e63ef9b8f3e04fdd33118a6b",
-    "size": 10898
+    "sha256": "4456a9a0f7be79c8a08399a78ec57009e0c3ac22bfb92971d93b8d41d05db9f9",
+    "size": 11119
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/SimpleParseRegression.cs",
-    "sha256": "156e0cdb6c931730c756e6eb297e9df2a9512507a51cdc138a4967efa27f2fa0",
-    "size": 4481
+    "sha256": "a49ad8b8e915d382163a598ee953c96d45d568beb34abbfdf51e6f385423cb30",
+    "size": 8158
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/SubtitleOutputRegression.cs",
-    "sha256": "cf0dcba0e1ca52e6c533850920429b0b39b9e6f280f700545ccf0de6c03dfb2d",
-    "size": 9286
+    "sha256": "01c004ff0ce5eaf48170b4acff8151d10b2760786fb941f06895e4d52e829d2b",
+    "size": 23470
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/UiRegression.csproj",
@@ -521,8 +546,8 @@
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/XiaohongshuLoginRegression.cs",
-    "sha256": "48b341e28ab6cd419d69fa833a5bb9c2a6a6ca7192f98451391519a71be7d330",
-    "size": 3528
+    "sha256": "5e2a223b2eb78dc01ccb64e12230fe8089d43bdbe1ac6fb9668289d0e9361e50",
+    "size": 3662
   },
   {
     "path": "mistdown/native-shell/tests/UiRegression/XiaohongshuWebsiteRegression.cs",
@@ -535,14 +560,9 @@
     "size": 1459
   },
   {
-    "path": "mistdown/server.py",
-    "sha256": "24e5e333c0fbd53c508c716676164061c1790737ba256fc1e09c382de9ba8459",
-    "size": 8962
-  },
-  {
     "path": "packaging/msix/AppxManifest.xml",
-    "sha256": "8c268b9859306fc51d57469c51c060c2bdf6694e57524185c10950bd373019a5",
-    "size": 1515
+    "sha256": "4e4075d57dfe66af97338d42dc932e712eb174947a454c4bd2d9ea1d0050db7a",
+    "size": 1492
   },
   {
     "path": "packaging/msix/Assets/Square150x150Logo.png",
@@ -565,49 +585,74 @@
     "size": 1715
   },
   {
+    "path": "scripts/build-ffmpeg-shared.sh",
+    "sha256": "397dd0842283d00e61ea636f0c8dca2b3826c399b4aec1aaafd8aa1fa11168e1",
+    "size": 2592
+  },
+  {
+    "path": "scripts/build-quickjs.sh",
+    "sha256": "34dfbdfaac3897b21deff7e00026ae3b98d389db17cee03e3e0517e06bae77e9",
+    "size": 1198
+  },
+  {
     "path": "scripts/build-windows.ps1",
-    "sha256": "90e64720e87a0bbc1fd3b2c315184177f251ec3825fc438d16ae397b4ca65e78",
-    "size": 4167
+    "sha256": "3663d10bb7ce0ff36502bab138bce77888e3f5d8363a97adde1585c3fd298b09",
+    "size": 6478
   },
   {
     "path": "scripts/check-frozen-engine.py",
-    "sha256": "18d3b0d1c3d00cb3fed98ebdc50b967b330afe12e8294cc7b7c0f94ee7675de6",
-    "size": 3054
+    "sha256": "7af74d68dcfb66073e6cfad1b7ce0d73eb4844c678f04a1e85a9161578a6645c",
+    "size": 6927
   },
   {
     "path": "scripts/check-wheel-version.py",
-    "sha256": "de883bcec5f2d88ef9691aae57574fe91dd2d2e43aa38b7500cc754eddb91722",
-    "size": 1066
+    "sha256": "b29071e9dcf5392debcd204b797f49e9f746a8c9d3aba958594e9654fd2fd860",
+    "size": 1043
   },
   {
     "path": "scripts/clear-verified-versions.ps1",
-    "sha256": "6f7077e62648287cc97c85b70f32ee4ca8bea7a6c21ad9d3afa9cc52136a1342",
-    "size": 6610
+    "sha256": "c9d3eaf3ed798a760f24f433f72f0c65dc0eefacf4a2c62e1866a581a2403a95",
+    "size": 6485
+  },
+  {
+    "path": "scripts/compact-windows.ps1",
+    "sha256": "8f64bb557732f896e188c09163d97aa8243ddee8562d706680e4031b6a31b00b",
+    "size": 2164
   },
   {
     "path": "scripts/dotnet-sdk.ps1",
-    "sha256": "8332bb4d7f3c66c69645f3c68b69384808052ab7fa0c03bec2f789e4d6d83242",
-    "size": 1000
+    "sha256": "9aea12968a88f434d6ee57d67cb3c2c804dda7952eda4355ab00208b6cc1f898",
+    "size": 982
   },
   {
     "path": "scripts/prepare-ci-media.ps1",
-    "sha256": "6414d67367d728da57942b23baff0d2a2f210e2a1f0385490895b74ab7b7e4ff",
-    "size": 2275
+    "sha256": "173b3105e87ca2a19eaa61f579434f263a11cfb5d0bacb50b27144ebac1e0c7f",
+    "size": 2076
+  },
+  {
+    "path": "scripts/prepare-quickjs.ps1",
+    "sha256": "467bb2187b1653f4e9fe8990592db24dea467311e1c337b87f5103777b0f3c87",
+    "size": 1915
   },
   {
     "path": "scripts/prepare-sqlite.py",
-    "sha256": "82d55482457871df212c9565f923a487817e5f75697ba415ca552319bd3ab16f",
-    "size": 1221
+    "sha256": "218379aaca015bd85a55f746597ec661010bae193695dd23ee8a85aeac20fc26",
+    "size": 1653
+  },
+  {
+    "path": "scripts/slim-cjk-font.py",
+    "sha256": "20998aa4db4a3680b529fc6421000a2c7833cb0d8e062ee2af2cac32c0d475ec",
+    "size": 3086
   },
   {
     "path": "scripts/test-backend.py",
-    "sha256": "830b9e52fc3070c0edc331698bf17f65b96071d35b4f4f649c8ee1567e95bdf3",
-    "size": 1409
+    "sha256": "6c2264a381666dd99e0b27d849b9f78d6bef34642a4676f0673449c42adc1eeb",
+    "size": 1372
   },
   {
     "path": "scripts/test.ps1",
-    "sha256": "e060d8fd5af45e7a9837283152eb6081445ce2a75e7ba0e352a670bf84df3e68",
-    "size": 5162
+    "sha256": "b359d80aef8976d05005a348c3b1e2fd9798511d370d74728ac133daed98450f",
+    "size": 5060
   },
   {
     "path": "third-party/Tabler-Icons-LICENSE.txt",
@@ -636,8 +681,8 @@
   },
   {
     "path": "video-subtitler/JiyingEngine.spec",
-    "sha256": "2ef6f72a8a4043526897dc0bc7d6ee42f0ac2f373639431e5c656859468ea425",
-    "size": 9368
+    "sha256": "c5b62c74cbe7d227e4bc62430347c576eda7baf867644fdd2b6e299501544d0f",
+    "size": 13943
   },
   {
     "path": "video-subtitler/README.md",
@@ -646,13 +691,13 @@
   },
   {
     "path": "video-subtitler/app/VERSION",
-    "sha256": "151a7fdf6d2c74f549d68367b88998c116c9ee922ba00c4d974020064828344b",
+    "sha256": "b3a668e23ebe0334ac217a3cd2e74ba3aaa0eee74705370599015d898aee3fd2",
     "size": 9
   },
   {
     "path": "video-subtitler/app/__init__.py",
-    "sha256": "d17dfe5336e33cf783deb8930232f34a17000aa1d5a9855831a332eda7a25d3d",
-    "size": 209
+    "sha256": "73bb647aa8a21b7a43abe132e763a26244ca730d1c9dec2a26b3224fb972e75e",
+    "size": 203
   },
   {
     "path": "video-subtitler/app/api/__init__.py",
@@ -661,48 +706,58 @@
   },
   {
     "path": "video-subtitler/app/api/components.py",
-    "sha256": "e2d30714d4b62761b55d4721e832bfa4d39b9abb2809ac44ddc405bd837dad92",
-    "size": 9370
+    "sha256": "fcb14f58690f5b531b2ac22e54ebd4ed98ee4dc638a04ac8533f4420581768e2",
+    "size": 10700
   },
   {
     "path": "video-subtitler/app/api/local_session.py",
-    "sha256": "932b6f4a8b170bb3d474ad440a50d3875c8e8c5543983b73b3207187a10cb8bb",
-    "size": 3242
+    "sha256": "83e15354bf94b8fce841f9a1b5b465bfe424c4e49cc5689c299028f2a384dfec",
+    "size": 4643
   },
   {
     "path": "video-subtitler/app/api/media_routes.py",
-    "sha256": "720b6012ccecc9dc74e6a916ad53825f37b4f8d191b88cd15cddc7eb7eac0a5e",
-    "size": 9983
+    "sha256": "1c4531c3dc6ac0c930efa5d62a1fb9029c4b9767d94ee7a47db79a6f579762df",
+    "size": 28086
   },
   {
     "path": "video-subtitler/app/api/runtime.py",
-    "sha256": "14b4871cfc11e456f30bfea0006189f3870e1ccd09b7c1c0c1bda6d2ce683878",
-    "size": 5103
+    "sha256": "93bdf62f43018606f76d365d7266162e9f261fddcdf0ed29f9d111e0a46aa40c",
+    "size": 10144
   },
   {
     "path": "video-subtitler/app/api/schemas.py",
-    "sha256": "6fc5487affa19156bc2e633c5e7927692ea3d7ba17c3a650fb2c09239ac552cf",
-    "size": 3062
+    "sha256": "f6e865f1cddf41ad697bcd6c482d854219512c75986464877dbc5f0d91d3c9f5",
+    "size": 4209
   },
   {
     "path": "video-subtitler/app/api/server.py",
-    "sha256": "72b486137e508015a91c8c3f73f8243c80cc57dae5aeabd71ce3e2c52a5c45bc",
-    "size": 5997
+    "sha256": "bcd244362525cf56be3f653c9aaabd02b98a56d38f635991216c67d4c98cce93",
+    "size": 13571
   },
   {
     "path": "video-subtitler/app/api/session_routes.py",
-    "sha256": "d6fbbf2a9db61165ff4242f643391fdd643a4e6ca1ce327771493aab6095a938",
-    "size": 5646
+    "sha256": "a532311465db155e9baf5f652c5a04003f9074f8c2ee060d2b4bcd49930ea3ad",
+    "size": 6056
   },
   {
     "path": "video-subtitler/app/api/settings_routes.py",
-    "sha256": "961e7c1e55efc193f4052e841aff449af70761354be6b843c0f2aca2e817063b",
-    "size": 12915
+    "sha256": "85b6771fe0489632e5bd42e52f2db861681c00f4bc4f0c00ca3c006236b15215",
+    "size": 19911
   },
   {
     "path": "video-subtitler/app/api/task_routes.py",
-    "sha256": "03c7d5337c4b9df6ad698347882b538346fcd3023629a5ec3f500229ee692aba",
-    "size": 14752
+    "sha256": "f39f7ca7d32f3468fa8c87b57cb6785038cd7de27f56f6639f3f71af51624a92",
+    "size": 32168
+  },
+  {
+    "path": "video-subtitler/app/assets/subtitle-forest.jpg",
+    "sha256": "1e163d8469b79f476d9ced92f1c5b2161265ef42ba513b89e34aa1acd768f4ff",
+    "size": 132455
+  },
+  {
+    "path": "video-subtitler/app/component_check.py",
+    "sha256": "ff97c021f36909d8d9e30ebe7c2f1b5aec5d9e1c8750bfc4997b283d0de5bf3f",
+    "size": 3193
   },
   {
     "path": "video-subtitler/app/core/__init__.py",
@@ -711,13 +766,13 @@
   },
   {
     "path": "video-subtitler/app/core/cancel.py",
-    "sha256": "55f596f407456dc86fafd8f6788a3657e5d6b02e8a78454fd2aee10ab53c0b63",
-    "size": 2322
+    "sha256": "cac18fcb55026fba51ef9d4ee545876627c945034eadb0b26d575427615bd7a0",
+    "size": 3147
   },
   {
     "path": "video-subtitler/app/core/config.py",
-    "sha256": "2442f17e299e7f76354514ef87f98e5ec21ad10931a124cf31a4a02613331498",
-    "size": 12177
+    "sha256": "a7e05deab3cec8c2854b09d1f75013aaa724778b96488cc58d3c2a921c4d1f53",
+    "size": 16166
   },
   {
     "path": "video-subtitler/app/core/errors.py",
@@ -726,23 +781,23 @@
   },
   {
     "path": "video-subtitler/app/core/events.py",
-    "sha256": "5a3819980bd412733870b3d383a63ca2fd14108df4c32195263911da35f99e80",
-    "size": 2464
+    "sha256": "608afe93d78a1307a23f104613108ae1ace15c5bc022856ef2176f7677a770c2",
+    "size": 5523
   },
   {
     "path": "video-subtitler/app/core/logging.py",
-    "sha256": "e3b45bd687620faa3c3a857f31c68afee0810b3b3b3035744f127026c1f69922",
-    "size": 1048
+    "sha256": "9ca7e960e5bd85c6094753e2cfbaf32e75ad6fbd604c762de3c54d2e125aaa90",
+    "size": 1830
   },
   {
     "path": "video-subtitler/app/core/paths.py",
-    "sha256": "f79aec3171607363b5965b34d8697f525a3b3770cfd98a27983bcd288357b574",
-    "size": 2786
+    "sha256": "7b58ccd205aa472374e65fa86646b5b5548a732f69d15cb099c7c118ab018bd0",
+    "size": 3383
   },
   {
     "path": "video-subtitler/app/core/windows_data.py",
-    "sha256": "07c22bc98c46a31afab26563c0934c688df570aed4d0fd87697f56cc690b89fb",
-    "size": 1815
+    "sha256": "eedcd2709394726fc0c6af1e39a2b9a2b3746235f9be16b89cbe3693d29090da",
+    "size": 1845
   },
   {
     "path": "video-subtitler/app/core/workers.py",
@@ -756,8 +811,8 @@
   },
   {
     "path": "video-subtitler/app/models/db.py",
-    "sha256": "b152f17cb28b75b61275e7748337ef6adab44d92fcb01da7b20c6dc6f5b5d071",
-    "size": 29951
+    "sha256": "091e88252909ae6f222c4439527c232a4aad9d191f6a1ea5b07cafb4fa76bf03",
+    "size": 45077
   },
   {
     "path": "video-subtitler/app/pipeline/__init__.py",
@@ -766,38 +821,38 @@
   },
   {
     "path": "video-subtitler/app/pipeline/artifacts.py",
-    "sha256": "aae7123b09c9c88c2a05ea46bd3613b337e5850230fda7b38d8440a91d6ce49c",
-    "size": 9880
+    "sha256": "55c26a777d630b991c4bdf7082026504fce097b6f2053bbcda8efc712b8837db",
+    "size": 22647
   },
   {
     "path": "video-subtitler/app/pipeline/download.py",
-    "sha256": "e0d93ad598c70337dd6a15a59fd706f44236b88506da3e9c95a9d7c2174327e3",
-    "size": 5649
+    "sha256": "5b6edcf7be5c8a487af898b1ebe45be1c5757174aeeb94e2eb10f5f63ba613b5",
+    "size": 8695
   },
   {
     "path": "video-subtitler/app/pipeline/rendering.py",
-    "sha256": "cb58df5cf1c9657ded96565c372c74b0ea6c05f784ea58aaac45094350d1898d",
-    "size": 17997
+    "sha256": "be4be6023ad15a8ae67e06e7d3321e4f4094be241afe40faaf804f5f12ca0ffc",
+    "size": 29012
   },
   {
     "path": "video-subtitler/app/pipeline/resources.py",
-    "sha256": "b931600fec567b3ea4030570ed016f877aacf684989492f88393586bde6b1da7",
-    "size": 1394
+    "sha256": "403f99951e1628b6b8aac98eed62fefdae5760275f69bf8d6b5387c81ba30577",
+    "size": 3935
   },
   {
     "path": "video-subtitler/app/pipeline/runner.py",
-    "sha256": "8c3c97d3ff8326146a267aa6c6370ad4a868f8f9e6532e41f8593021f80580f7",
-    "size": 13356
+    "sha256": "8e02ec260959e5da748342e831531dd8728d272c99a1cae08041544c97edd401",
+    "size": 17548
   },
   {
     "path": "video-subtitler/app/pipeline/speech.py",
-    "sha256": "144688e8a5e125c2fddb4a174504deb9c97c4efbae06d6e1ca956818d0233301",
-    "size": 10260
+    "sha256": "32faf86dd54357458194d62c7403ceb2e47a65f6af5202c599ab01b676d68d4e",
+    "size": 12978
   },
   {
     "path": "video-subtitler/app/pipeline/translation.py",
-    "sha256": "3daac39d5b27a78a4ad2882e0d777ff5a9a9215bbd1eb1247fc6566a73b9b94b",
-    "size": 10059
+    "sha256": "047f6edf17e580e73cde8a4416c302a8cb64711c6803905c034172da5b11d090",
+    "size": 16434
   },
   {
     "path": "video-subtitler/app/services/__init__.py",
@@ -806,33 +861,38 @@
   },
   {
     "path": "video-subtitler/app/services/ass_composer.py",
-    "sha256": "845b9839fe3a1c20cd3580bbac43f8e0b46198c359320cc8eccc149e8d854eda",
-    "size": 15332
+    "sha256": "b32a4d6fe27c05f23576218cdf36a29361c9e8119ac0692f62009609995441f5",
+    "size": 42082
   },
   {
     "path": "video-subtitler/app/services/ass_document.py",
-    "sha256": "8a48e6a319f4d111b303439f149e56fa356a3f06c08953445655d6aa09a5c79d",
-    "size": 2394
+    "sha256": "f2010bcd1cb864b1ac638d950b648a5686f9bf2e5554e7e6144ef825e27bf220",
+    "size": 2401
   },
   {
     "path": "video-subtitler/app/services/bilibili_login.py",
-    "sha256": "5584c0bab9049fe062b8dab40f031b96f7140dc0586bf0a3adb27e6d1864bc75",
-    "size": 7299
+    "sha256": "4afcd3c499ae7a768ff0f4e520e30e20f7f42320e982034371147d9b562804d0",
+    "size": 7601
+  },
+  {
+    "path": "video-subtitler/app/services/bilibili_watermark.py",
+    "sha256": "03a0f914bbe93f7cc6e3f328e20320c6b77b91cf7d7c764cde8acb5b94bb5a5f",
+    "size": 2936
   },
   {
     "path": "video-subtitler/app/services/completion_notifications.py",
-    "sha256": "1a5f949d9539fd1c536eed257ae9b83a7cf2022a16734e825fe3f5c4910ea91a",
-    "size": 1108
+    "sha256": "62d48a0e089cd089ec0eb0f42d22ea9bc4652c4051d58b616db3641bf56e11f8",
+    "size": 1146
   },
   {
     "path": "video-subtitler/app/services/cuda_overlay.py",
-    "sha256": "e8d69f5e9dc4a08e5b77459181db053fae69b649738d1bdc3c6dd5d79a35677c",
-    "size": 20885
+    "sha256": "23fb68bd4a6670396493a31ac4ba17f36f0409dbe9ecc86128c6d0242716e695",
+    "size": 35291
   },
   {
     "path": "video-subtitler/app/services/cuda_runtime.py",
-    "sha256": "8f5ca5d8d382017dbab02e0436dbdce8ba74dfdae1186c30fca4e2701a8f4d0b",
-    "size": 5667
+    "sha256": "41f24a222e668ebe73a2de8dd21fc45740598f77ccae12c5021cc909c9f1a3e5",
+    "size": 6046
   },
   {
     "path": "video-subtitler/app/services/downloader/__init__.py",
@@ -841,18 +901,18 @@
   },
   {
     "path": "video-subtitler/app/services/downloader/aria2c.py",
-    "sha256": "d9a14282c1e33599a0f600f299fa2dcf31fb9caf8266f9a99832375706f6bbaf",
-    "size": 13251
+    "sha256": "c3169b7f3773a1ee9670357866622149c58c568e10ba36b99b08d05fcc20fd34",
+    "size": 24208
   },
   {
     "path": "video-subtitler/app/services/downloader/kernel.py",
-    "sha256": "fd8f6a38d633778284c06d44b7d782bedc336844b983195ebb6b9b6dc4e0b988",
-    "size": 3801
+    "sha256": "30067cdf1fa8de3564a7a5321af878e54ffa6cf2d4f6666bb9201d3112e9956e",
+    "size": 3452
   },
   {
     "path": "video-subtitler/app/services/downloader/native_ranges.py",
-    "sha256": "5df442bca564232e4abc614c138e255b99f4c9ec072177465cad55ecfba2b015",
-    "size": 9014
+    "sha256": "9a98f8ef31aaac315ca3fed5a80d4223498b8fc669c40411e089c5325500b627",
+    "size": 53083
   },
   {
     "path": "video-subtitler/app/services/engines/__init__.py",
@@ -861,73 +921,93 @@
   },
   {
     "path": "video-subtitler/app/services/engines/base.py",
-    "sha256": "ba98d6f956845f1b6c74cbfb6824099dca597264589a9561360470e351090d5e",
-    "size": 3695
+    "sha256": "83be50ba12897bb53c194f7a1226d3c178f8e6c2f863056d130d706e19c084e5",
+    "size": 4003
   },
   {
     "path": "video-subtitler/app/services/engines/bilibili_quality.py",
-    "sha256": "c5970f39c92d6469721da43c8ae7eddb58b90b85d632472f9f4e2f3de5e079a3",
-    "size": 6158
+    "sha256": "3ee15fbdf2bc30d05a6c71784d1c4646562a0ef791e95d41ec0d07c9612f6463",
+    "size": 9502
   },
   {
     "path": "video-subtitler/app/services/engines/douyin_public.py",
-    "sha256": "e9485489a3f97ee18573d3f41845c8caee64a92164905d7a76f2603e576c8b5d",
-    "size": 6456
+    "sha256": "424625924eb88f569a17163ee52908de7f12772c69c94d2b91678247384029cb",
+    "size": 8508
   },
   {
     "path": "video-subtitler/app/services/engines/fallback.py",
-    "sha256": "99c605484896f76b38e575228bb75d54a4dbdc3e36a2ac774d192278b45b654e",
-    "size": 5409
+    "sha256": "cd9f773dbd25dec6e6f1ac7690d1cc8e580648da147ebe257b7df83991c18371",
+    "size": 6209
+  },
+  {
+    "path": "video-subtitler/app/services/engines/fast_http.py",
+    "sha256": "d4f6e10929f7c1479cc41a7267545b44cd0812e4ff92bd95ff46a1392f672e29",
+    "size": 31156
+  },
+  {
+    "path": "video-subtitler/app/services/engines/fast_probe.py",
+    "sha256": "05400ce958f68123e082fb72eb5cf94dac9eccb3a11600c01101f468ade45f9a",
+    "size": 53404
+  },
+  {
+    "path": "video-subtitler/app/services/engines/fast_probe_sites.py",
+    "sha256": "18277bb8907d65b5857fe364df8f41566a6a7f371cffdedfb3cd673b815507ea",
+    "size": 48921
+  },
+  {
+    "path": "video-subtitler/app/services/engines/ie_router.py",
+    "sha256": "8571722c7084178fa52132d24c2713be158d0b1acc37a5ebb31cf9ff6b33f839",
+    "size": 20794
   },
   {
     "path": "video-subtitler/app/services/engines/mp4_metadata.py",
-    "sha256": "24ded2e5fdeb85cc5dca010eb06e57a235182351e4c1acb2d21d0f1dc09643bc",
-    "size": 3576
+    "sha256": "db15722bbc2a491b53f6bab50d6c3d280c91ac47b4f652aa1728a4ec0f991648",
+    "size": 21194
   },
   {
     "path": "video-subtitler/app/services/engines/platform_links.py",
-    "sha256": "9ee95a3ecb0def4a0b854d62e69af2f638b66ba7d541bd4b14849aa481721cb4",
-    "size": 2249
+    "sha256": "6f80e10180127d3bd1ffa3c214377a723afc404cee48dc75510a0131949bb37b",
+    "size": 2668
   },
   {
     "path": "video-subtitler/app/services/engines/router.py",
-    "sha256": "d7bd86d92fe7e30fc4bb489e190f32cc3a627d8e2186b731a5258906f49600cd",
-    "size": 7036
+    "sha256": "9f3647366d73ec2bf4145d1ce9c5df91e4f3ad73dc08482281ee789b1a7ae54a",
+    "size": 15823
   },
   {
     "path": "video-subtitler/app/services/engines/xiaohongshu_public.py",
-    "sha256": "e7bee1b2392eb37c731ff33fc5acc445480aee23f09ef6652ce78d2357817433",
-    "size": 7973
+    "sha256": "30c549c16a2e8fc06e1f29972c5eb7687d9ef3199d42cd4f11d42573b164497e",
+    "size": 8399
   },
   {
     "path": "video-subtitler/app/services/engines/ytdlp_download_errors.py",
-    "sha256": "46c9df11cb9d0f8a340816f9fbf8ebeea6df64f05e4610989d83576b7ceb68cc",
-    "size": 5581
+    "sha256": "250d6a826989eb65135d940891984606716c26a1c4dab2f5ba88ad1caeadb7bc",
+    "size": 7358
   },
   {
     "path": "video-subtitler/app/services/engines/ytdlp_engine.py",
-    "sha256": "a12506d1d6434ee549b674d44edea4f4d6af64fb77040657e717564183206575",
-    "size": 40040
+    "sha256": "92a50aa0b6b6d62ae9807af38648a3792516091d88ca5eec94c55f7c0699d547",
+    "size": 77364
   },
   {
     "path": "video-subtitler/app/services/engines/ytdlp_formats.py",
-    "sha256": "2172f519aaa9acf80ac0ce7c69fae638fa6b1faff2ad6bdb5b987dd5017de4f0",
-    "size": 4200
+    "sha256": "682897b5442fc6b09d2b044161afd6e27d956b0a6cfef99016196e09c9c81176",
+    "size": 5777
   },
   {
     "path": "video-subtitler/app/services/gpu_component.py",
-    "sha256": "883827724732357be0548b111392091d01662e2ebb1a3d172863906ed85cebed",
-    "size": 6117
+    "sha256": "86f403df8db1e8e990ff78046a170c8bd219381ddeaf136910c3c2c82f710073",
+    "size": 9037
   },
   {
     "path": "video-subtitler/app/services/long_asr.py",
-    "sha256": "42a9486a09a6900d55d4aad06b657b25885cbb2455132a6fbd3e57966d4b7252",
-    "size": 15327
+    "sha256": "4973aae61608d632909f6aaf3e2f0f6846c81ea18229fc631a4ea89b1b20f1c7",
+    "size": 32148
   },
   {
     "path": "video-subtitler/app/services/media_info.py",
-    "sha256": "8a73c32669b67eabddf84a75493e666f9dd5434ba0282610f9637db0f013ceae",
-    "size": 4883
+    "sha256": "af3c6115381bffb986e26d5eff05a4107c622c8e33f18d7c05cf81cf105c04f7",
+    "size": 5842
   },
   {
     "path": "video-subtitler/app/services/model_maintenance.py",
@@ -936,78 +1016,123 @@
   },
   {
     "path": "video-subtitler/app/services/ocr_pipe.py",
-    "sha256": "835feb43763dbee7c28f13f15a403fe56b0b8757d6385010f7be0f4670ad276e",
-    "size": 5297
+    "sha256": "9a076d4d14cb0135e795545964861ca454d6c1cfedec43cbc41eb975d34c3d71",
+    "size": 7903
+  },
+  {
+    "path": "video-subtitler/app/services/parallel_burn.py",
+    "sha256": "55e7182a31d91cd2eb7fa7c4dc7bcefb3c763cd9704ca9f8a1bf4555d14c2a4b",
+    "size": 36387
   },
   {
     "path": "video-subtitler/app/services/person_registry.py",
-    "sha256": "b5aee10cf8ea4ac1a6a2955568841ad8ab608ed73fdded80c4768b2349e7b2e7",
-    "size": 3091
+    "sha256": "6b92d56fd90da7b495e120ba74b8f9dbe7bfeff3cf18b9fce6205b6f88f4a92e",
+    "size": 4638
   },
   {
     "path": "video-subtitler/app/services/platform_sessions.py",
-    "sha256": "2fe7d922ea9678aaa1f10bda0e10f53b289974bc22c552d231bb2863dd94a546",
-    "size": 3575
+    "sha256": "551140dc7a3fe29d0753b531cda24ac99ec909d01455d1e3133dc3a8c4aff394",
+    "size": 3896
   },
   {
     "path": "video-subtitler/app/services/renderer.py",
-    "sha256": "211b285e6ab3ffaead800b739e28aee7420367a74d1a5ee1a3a5650fd09c83ce",
-    "size": 46308
+    "sha256": "d9572f5b5160d64ab635c1226f58521532cee4a09619c1d82efab31c28d3175f",
+    "size": 76273
+  },
+  {
+    "path": "video-subtitler/app/services/renderer_preview.py",
+    "sha256": "e3b04b106da94c34e5a718ae99eed8dc4fd262e4859497bc4d368b1aedd60801",
+    "size": 7012
   },
   {
     "path": "video-subtitler/app/services/speech_cuda.py",
-    "sha256": "ccd3c7c7c9d5aeaba8dea177206bfa68ba0781706c50253bd97a2760a5b843c0",
-    "size": 2156
+    "sha256": "807536522c9be004903afcd019b91d31c1e501be206aa8ece0fd310a1c3c315a",
+    "size": 4874
+  },
+  {
+    "path": "video-subtitler/app/services/speech_review.py",
+    "sha256": "288f396cce13f7e7d2069b67a8ae7c6b702dae56e8db70acfc4ac4e8a65a684a",
+    "size": 3044
   },
   {
     "path": "video-subtitler/app/services/speech_text.py",
-    "sha256": "ea0291b02f0ee44eaedb5a65cfbc2207daa01dbf751360cd7647ea18a4688c52",
-    "size": 13287
+    "sha256": "26af8027b8c1ccfccafdd1737d0ae948e6548a4ed6fda5e2129fe831adeadb4c",
+    "size": 22550
   },
   {
     "path": "video-subtitler/app/services/subtitle_filters.py",
-    "sha256": "2a9a7e3d2557acd65b58fedf4789fb07e685dacda678494da832aee66d66141d",
-    "size": 6586
+    "sha256": "40b1a1bf9c735d11b7b9e589584a0d851f25f5647d8426944047f35c4b926995",
+    "size": 7218
+  },
+  {
+    "path": "video-subtitler/app/services/subtitle_review.py",
+    "sha256": "b4554ccb816e1ccff700f013983015c927150261ff7825ceab7faacdee1350ac",
+    "size": 2964
+  },
+  {
+    "path": "video-subtitler/app/services/subtitle_terms.py",
+    "sha256": "e2159ff3736763cf5afef934e089d59906aa8d8332c10bba0f9310072ec815ca",
+    "size": 2104
   },
   {
     "path": "video-subtitler/app/services/subtitler.py",
-    "sha256": "11a129634736817d67ab6d2baeca489f506ce0aa699c6e98669e94cdf5054bb8",
-    "size": 18772
+    "sha256": "79c2bc33e929466b32324fb2f199b45332a5eaafeeab2ba72745d26092a8290b",
+    "size": 18738
+  },
+  {
+    "path": "video-subtitler/app/services/text_breaks.py",
+    "sha256": "db1f8f0610e7d0d710191e3de5abe99937b865bfc419c453cb3416015e00c37f",
+    "size": 27024
   },
   {
     "path": "video-subtitler/app/services/transcriber.py",
-    "sha256": "34a6572f603253d98810fb8cd122c952898315316e173e57f3154ae78ef5d73a",
-    "size": 28523
+    "sha256": "7d3525df2b90faf9f0d768264a3cb9443ef79634ae0fdd4b10f0d336926c9436",
+    "size": 64644
   },
   {
     "path": "video-subtitler/app/services/translator.py",
-    "sha256": "33dd75872d4ac1d07ee646ae44f5ace81cdb4238601a37c161fcd79746c104cc",
-    "size": 48776
+    "sha256": "6f009e22fead655e3b08cc9d699a3d196febf0a054888f3283dc2ab684723ec2",
+    "size": 95330
+  },
+  {
+    "path": "video-subtitler/app/services/translator_numbers.py",
+    "sha256": "52d8fa83eba2bb58ceec6f68737650fc9a5312e9d745b2e15e68c34dc58300f7",
+    "size": 9275
+  },
+  {
+    "path": "video-subtitler/app/services/translator_parsing.py",
+    "sha256": "e807433f09c66d699b730bb12dc0c8644ce9201fbf73459052e0dd75080119a9",
+    "size": 6825
+  },
+  {
+    "path": "video-subtitler/app/services/translator_quality.py",
+    "sha256": "24cc09dc52667c55cdca005f6dfc272284b888464412b0a753828035009b0244",
+    "size": 29098
   },
   {
     "path": "video-subtitler/app/services/video_context.py",
-    "sha256": "7ab4c40c61cc5cfda602a0e6f1fa941ade19f0208552a7dd27aecd34bab6834b",
-    "size": 2901
+    "sha256": "6d9e9282f60b04549f752cbef372c658fa74a639f4628425684e39d98a08fb88",
+    "size": 13279
   },
   {
     "path": "video-subtitler/app/services/visual_names.py",
-    "sha256": "c5f1b080e9040e31fe023ee27b242be168ae59e028b1ec443d7389283c79202b",
-    "size": 11097
+    "sha256": "e357361e393f6f1496be3cc74de32062fb570edc7a7b25ba14eede1a0444a1ce",
+    "size": 12325
   },
   {
     "path": "video-subtitler/app/services/whisper_audio.py",
-    "sha256": "306ef3f1a176a765713ee6785f6b1acda2af47899e9c4fdd99613a03a9c7ab14",
-    "size": 2000
+    "sha256": "90aa53cb840ce780f67169b98d2e8625ae676b2a731ba6a729928a6c2f0a4452",
+    "size": 2065
   },
   {
     "path": "video-subtitler/app/services/whisper_models.py",
-    "sha256": "97d7157668c383d65fa8db37b888f42a3cef06df1d4d5e5f3d82baa9e4e743c3",
-    "size": 19330
+    "sha256": "acbda79d2efceec9dd82011917713b6b2e602e3f78fddace047491dad60aaacb",
+    "size": 24844
   },
   {
     "path": "video-subtitler/app/services/ytdlp_updater.py",
-    "sha256": "136ff584f29a244c812ba9c3ced8e3dff04f814d4c5554714f7a6aeb1f40d84d",
-    "size": 14654
+    "sha256": "75decbb1a880fcdeee78f507782de5794616eda3f23dbc4a488f7f5030110e77",
+    "size": 19470
   },
   {
     "path": "video-subtitler/app/web/index.html",
@@ -1056,8 +1181,8 @@
   },
   {
     "path": "video-subtitler/fonts/NotoSansCJKsc-Regular.otf",
-    "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
-    "size": 16437364
+    "sha256": "22c2d5095f22926d50f3f60056adfe3ed25a78ec948d3033c51badc733250dda",
+    "size": 6304104
   },
   {
     "path": "video-subtitler/main.py",
@@ -1071,18 +1196,18 @@
   },
   {
     "path": "video-subtitler/requirements-dev.txt",
-    "sha256": "0a1295f1b25d1a71a22d4d5bae405ae995fac4b34b2036484110a3e5b89edb24",
-    "size": 106
+    "sha256": "277eff85bf1e2e3f825cb7ab8010e9c34f26fcd3de4b8ef8e42903af2d27cebb",
+    "size": 124
   },
   {
     "path": "video-subtitler/requirements.txt",
-    "sha256": "3278bc7e61e082fe17fed257a80ddc019f7449548fd7bd32de887ec2bbb1c405",
-    "size": 690
+    "sha256": "730a24cdd69ec0b487684776706286430307f8ddb7ca2a38e966728e8e591dd1",
+    "size": 789
   },
   {
     "path": "video-subtitler/run_engine.py",
-    "sha256": "9c13f5ebf11273352692ffe85fa11205dac663f944094e414805af06ae940203",
-    "size": 2297
+    "sha256": "63640441946e6e36a1c599c42ba069433d834d7ae6e1ab7bbb048e07fdbe22b9",
+    "size": 3011
   },
   {
     "path": "video-subtitler/scripts/eval_asr.py",
@@ -1116,13 +1241,13 @@
   },
   {
     "path": "video-subtitler/tests/api/test_task_start_and_maintenance.py",
-    "sha256": "11a0d72230cd755912b5fed1a1104949a4950972c12463b7c6f0590644515e12",
-    "size": 12819
+    "sha256": "9bae196836a707418c3786eaf27ad15a2044e72ce227f977b9717eae5a3324e7",
+    "size": 13096
   },
   {
     "path": "video-subtitler/tests/api/test_terminal_operations.py",
-    "sha256": "5132d4cf93f42a8818ce5fb0038b6114aed9e0f4c1321003761724b2abec985a",
-    "size": 8921
+    "sha256": "6e03e5bfa98ee422ebcf87b7695ddee2c60c9123cc18b3935fb472a21aa3aa33",
+    "size": 9120
   },
   {
     "path": "video-subtitler/tests/api_test_support.py",
@@ -1131,8 +1256,8 @@
   },
   {
     "path": "video-subtitler/tests/conftest.py",
-    "sha256": "7f30966837a82c5ec1910f877b81e692eb5bbf22792105f53d24001b137a4e6a",
-    "size": 1156
+    "sha256": "39cebfea0eeec9d51b82d779c3863e45b4c8ff0914dd82c24ccc662b09449c66",
+    "size": 1159
   },
   {
     "path": "video-subtitler/tests/media/test_burn_and_probe.py",
@@ -1141,8 +1266,8 @@
   },
   {
     "path": "video-subtitler/tests/media/test_person_notes.py",
-    "sha256": "f50aa1414851e918c49e2aab45e95b0b924f4c15dcf939da56ff7b51e86c84f6",
-    "size": 13094
+    "sha256": "55192046a70020d0510d89fa1ad342cff589db8af70f1f90f0983994e70149b9",
+    "size": 19303
   },
   {
     "path": "video-subtitler/tests/media/test_safe_output.py",
@@ -1155,9 +1280,14 @@
     "size": 7066
   },
   {
+    "path": "video-subtitler/tests/pipeline/test_download_workspace.py",
+    "sha256": "558337bad714f405b8860e2a84498be87cb66fef7f3f09859c5ed2ea17bafa2f",
+    "size": 4353
+  },
+  {
     "path": "video-subtitler/tests/pipeline/test_rerender_and_workspace_cleanup.py",
-    "sha256": "7c1f94e46a18777c9de21afb6845022c737e2095cdf3d73f35186459cbd46fd0",
-    "size": 6783
+    "sha256": "aebbbd98a6c4d7795bed81f1a1efb2ac1b848a1d800e32b82e06612db1f82f55",
+    "size": 8711
   },
   {
     "path": "video-subtitler/tests/pipeline/test_subtitle_checkpoints.py",
@@ -1166,23 +1296,23 @@
   },
   {
     "path": "video-subtitler/tests/pipeline/test_transcription_recovery.py",
-    "sha256": "f2a96e6e7f5667c71ca2caf1de507b0ed414eb2e85796b913cffe7b524da1f78",
-    "size": 13435
+    "sha256": "dacb660264a7150b62c7d0d278081e5687106008056606f595f0d60f8b7b1447",
+    "size": 14038
   },
   {
     "path": "video-subtitler/tests/pipeline/test_translation_response.py",
-    "sha256": "a18861425eb2a91e60b7001db9c3bbe072a433e072c14713d65aa4b36a0c5eaf",
-    "size": 4381
+    "sha256": "09390c32ca6c1c1db712db6b151c5097afee1cc9af4af23e8641ab5e900b1697",
+    "size": 4555
   },
   {
     "path": "video-subtitler/tests/pipeline/test_worker_finalization.py",
-    "sha256": "93a23bafa697baadeb8302cd8bdfcbf25bec397a4d35b45d619c289c4dea4a35",
-    "size": 3012
+    "sha256": "eba1bc1867e46fb1bd6375a460fd6768ffe6133f19f20adc70fb216121617581",
+    "size": 3028
   },
   {
     "path": "video-subtitler/tests/test_active_submit_dedupe.py",
-    "sha256": "1c8e7b01c93fa951436df2f72c736fd3b1cacfe92960965655be1054f9916f48",
-    "size": 3093
+    "sha256": "019cb4c6823339fb8ba4ef2c080f160fc4326265bd6fa1cd9a7f3fa17b9c0c01",
+    "size": 4233
   },
   {
     "path": "video-subtitler/tests/test_api_security.py",
@@ -1206,8 +1336,8 @@
   },
   {
     "path": "video-subtitler/tests/test_automatic_video_context.py",
-    "sha256": "168f1e12aa75de7a8e8f084413c50fbfd0d991fe5fa1da4e0e017c306d4f647b",
-    "size": 9832
+    "sha256": "ed6fc5a0d2e6fd999946dda8ef8d1f66610e53b7bd15fed0867217effa7f0277",
+    "size": 10524
   },
   {
     "path": "video-subtitler/tests/test_bilibili_login.py",
@@ -1216,8 +1346,8 @@
   },
   {
     "path": "video-subtitler/tests/test_bilibili_native_download.py",
-    "sha256": "8c0a5a39c6e29f1700343885b2c93766ec3df35146be5df61f81654eba54292b",
-    "size": 6154
+    "sha256": "4fadb61e712f53907ccbcc5deef2ed277012c53da36021467152e3c295a32570",
+    "size": 6225
   },
   {
     "path": "video-subtitler/tests/test_bilibili_original_download.py",
@@ -1236,13 +1366,28 @@
   },
   {
     "path": "video-subtitler/tests/test_bilingual_missing_captions.py",
-    "sha256": "4777966a2d20f30d3a6eb4449aeed0a80683ed55a8ddd2d88bf2ce3ef83530c5",
-    "size": 14984
+    "sha256": "28d1bdb9ab7124d9afc34740993017020e8fa55e12476f144843d328af55577e",
+    "size": 16520
+  },
+  {
+    "path": "video-subtitler/tests/test_bilingual_same_language_fallback.py",
+    "sha256": "f5d74a3f6ff03e7163431eda5b4af4f2a2423d249f59b2e3a2576265831ea082",
+    "size": 7999
+  },
+  {
+    "path": "video-subtitler/tests/test_burn_and_translate_boost.py",
+    "sha256": "8c6509aa42bb742d045c37cf30aed01418e1831ad352a59ee1ad873aaed00743",
+    "size": 31898
   },
   {
     "path": "video-subtitler/tests/test_cancel_slow_http.py",
-    "sha256": "b7c58db3f9e09f9b4881d06744a1e87aa8624c2aae71f1c5c60e3e57ea377276",
-    "size": 8381
+    "sha256": "eb3094febfb09af48798ca81cb7017974643b916bbb5a994ea6060ae2df3e661",
+    "size": 8449
+  },
+  {
+    "path": "video-subtitler/tests/test_cloud_and_history_desktop.py",
+    "sha256": "3669b2c2fd0566836e4c7e64cfed7f725216f7f83859f98eace17443cef82af1",
+    "size": 5574
   },
   {
     "path": "video-subtitler/tests/test_completion_notifications.py",
@@ -1256,8 +1401,8 @@
   },
   {
     "path": "video-subtitler/tests/test_config_persistence_followup.py",
-    "sha256": "a3ae61261743e95c8aa2cf3175adb677023ddb44c007448b4c7bc7928cbb0048",
-    "size": 12016
+    "sha256": "f5c252bd55336dc867a17899eddfc6be49e2a98993f054f1870817b5e4d7c055",
+    "size": 12842
   },
   {
     "path": "video-subtitler/tests/test_contextual_translation.py",
@@ -1270,6 +1415,16 @@
     "size": 8709
   },
   {
+    "path": "video-subtitler/tests/test_cpu_compatibility.py",
+    "sha256": "86a5a8526ab801edf89f6b013a6f2b4f1e3c514172cca7211cc7022afc04412a",
+    "size": 5935
+  },
+  {
+    "path": "video-subtitler/tests/test_cross_pc_compatibility.py",
+    "sha256": "fb0626bac6412158cd6123b0be2c1437baba370f034f72a2eb1eff9aecfb6b46",
+    "size": 11225
+  },
+  {
     "path": "video-subtitler/tests/test_cuda_runtime.py",
     "sha256": "5d5b93711cf99b6849338500629d10b5595c56ba1c38e2714c020afa73b24e74",
     "size": 8639
@@ -1278,6 +1433,11 @@
     "path": "video-subtitler/tests/test_deep_pipeline_regressions.py",
     "sha256": "a89dc1d41503e829a8c451420166922fb2bb6ecb48c56f2e47a144b644fb3d21",
     "size": 14661
+  },
+  {
+    "path": "video-subtitler/tests/test_download_acceleration.py",
+    "sha256": "610d76bbe308c022aaf3fb970d77299483ed7f82e3dc131bd514aed0505b65f5",
+    "size": 12685
   },
   {
     "path": "video-subtitler/tests/test_download_cancellation.py",
@@ -1291,8 +1451,8 @@
   },
   {
     "path": "video-subtitler/tests/test_download_survives_postprocess_failure.py",
-    "sha256": "dbfd4110d989b988845e31c481bb80fcef0c12805edd734c84bbbad55e3adf4b",
-    "size": 8784
+    "sha256": "8ac22a4a4db6070d0d31eb5bb03a6b8cec4f0cf88aef7715e351e3818cf3c792",
+    "size": 8806
   },
   {
     "path": "video-subtitler/tests/test_engine_misc.py",
@@ -1301,13 +1461,13 @@
   },
   {
     "path": "video-subtitler/tests/test_engine_packaging.py",
-    "sha256": "5d8897ae5de4ffebc3a4ea319f348e765a79d85a6038075ad9e35c6c75ac874b",
-    "size": 4691
+    "sha256": "6f4ec4316d4383c2f1891caa62d804915d785e807981243c4eebc125feb1073e",
+    "size": 10837
   },
   {
     "path": "video-subtitler/tests/test_engine_startup_imports.py",
-    "sha256": "237d8f2ead645f22b675dcf362b0e7c2fab0d091c8c355bd074df6d47c88263e",
-    "size": 1177
+    "sha256": "c6919b76e5b782972c7d6644c387d9aa30204808ccf45f137bdd77f659c0459d",
+    "size": 1180
   },
   {
     "path": "video-subtitler/tests/test_enhance_api.py",
@@ -1325,9 +1485,14 @@
     "size": 1111
   },
   {
+    "path": "video-subtitler/tests/test_fast_probe_optimizations.py",
+    "sha256": "dafae0041a57412b8040f77de6ce0abd42845631a49cad1e03473cbf95b6d65d",
+    "size": 36535
+  },
+  {
     "path": "video-subtitler/tests/test_file_reliability.py",
-    "sha256": "4961c2a5eb853739528e0058f4033dfc67afbb60265a02d9d905f4620c8f047f",
-    "size": 4097
+    "sha256": "65b8aa3107714662a2721e0f2389e895309db1e8bee346512a31a56bb09c67d8",
+    "size": 4127
   },
   {
     "path": "video-subtitler/tests/test_gpu_api.py",
@@ -1340,14 +1505,24 @@
     "size": 4387
   },
   {
+    "path": "video-subtitler/tests/test_local_caption_accuracy.py",
+    "sha256": "d6dbce50608719c8019b171f0038355a1ce7f917b87e30d1f439830dbcc322cc",
+    "size": 7341
+  },
+  {
     "path": "video-subtitler/tests/test_long_asr.py",
-    "sha256": "6102e9a501344a2e92976996a2cee07101e7237356b55905b07c35ebd8cc1928",
-    "size": 10412
+    "sha256": "e5fd2cb422fb3740764a25820f08191726d8316965f78bb174c4ae1f4b2b667d",
+    "size": 12723
+  },
+  {
+    "path": "video-subtitler/tests/test_long_video_scale.py",
+    "sha256": "229522c53b577357b3dc3af84b34a31b768c368d3eacad747172b3546e8dadff",
+    "size": 48182
   },
   {
     "path": "video-subtitler/tests/test_managed_aria2.py",
-    "sha256": "8ca0dfcfa14b21b89f5629e0639f9efe7c54f6e011ce16eb13d8df0745693aa6",
-    "size": 2321
+    "sha256": "dc48233c057caf380affc1e3ea4f259e0c6fd4083dd16f6bf28b26757c22073b",
+    "size": 2744
   },
   {
     "path": "video-subtitler/tests/test_media_boundary_followup.py",
@@ -1366,18 +1541,18 @@
   },
   {
     "path": "video-subtitler/tests/test_mux_integrity.py",
-    "sha256": "793266f5ff2d967a0496c7618c9feed9dc7d24c8441d84bccbebfb341beccf7a",
-    "size": 7666
+    "sha256": "8e1ecb5ba837fbec4b72cec029ed7c16190aac7c56421020ad0a0962237ea54b",
+    "size": 7702
   },
   {
     "path": "video-subtitler/tests/test_native_parallel.py",
-    "sha256": "5a506b894386c096332247513343a774804f0d8f4b3ce544405029e2df307fb9",
-    "size": 2211
+    "sha256": "fdf92b76ee84f5ca86d9d737f4249d05b7affef2dbef6866e1ad98223d3ef3ee",
+    "size": 2279
   },
   {
     "path": "video-subtitler/tests/test_native_ranges.py",
-    "sha256": "32f7776482875cc770238bc7d8dbca8e9ad152eee1bac818bc42daced505b804",
-    "size": 10869
+    "sha256": "62cfbb5d970b83f7c2272cb8cbd6eae272f718d32701a1631d6f25f66627c280",
+    "size": 12317
   },
   {
     "path": "video-subtitler/tests/test_native_resume.py",
@@ -1385,9 +1560,24 @@
     "size": 2715
   },
   {
+    "path": "video-subtitler/tests/test_p0_security_and_reliability.py",
+    "sha256": "de6408b7c5d95e88abf21d996e00613fccac433a2e0b361f54b9df38efa472cd",
+    "size": 15992
+  },
+  {
+    "path": "video-subtitler/tests/test_p1_performance_and_invariants.py",
+    "sha256": "e5dcbabaf2c552b3136ccf696c711f08fce3812070aedb3bc1ab09ff90855acd",
+    "size": 16706
+  },
+  {
+    "path": "video-subtitler/tests/test_performance_optimizations.py",
+    "sha256": "87fb8c2aeb6045cca8d4fab79adb7148b310ac9057ec1a75ebdc44e25f17b153",
+    "size": 14654
+  },
+  {
     "path": "video-subtitler/tests/test_platform_auth_and_size.py",
-    "sha256": "b49faae00599dc136aceade23bd2072c285cb453eae50e15ff3e9a8b0baa0832",
-    "size": 11989
+    "sha256": "5d6c5fddd60229d943ca06146943d26d70802496a2c2c38be6d15cc6871641cc",
+    "size": 21971
   },
   {
     "path": "video-subtitler/tests/test_platform_link_support.py",
@@ -1406,8 +1596,8 @@
   },
   {
     "path": "video-subtitler/tests/test_platform_runtime.py",
-    "sha256": "7b3f685adef10906a9138efbc4f293101fdf1af84fedc0f122c7a164cc5ef5fa",
-    "size": 2138
+    "sha256": "6aac9081553ccf0d02d7e7a68209c36fc5f3e695c1d5f705deda1167ae93b39e",
+    "size": 15338
   },
   {
     "path": "video-subtitler/tests/test_platform_sessions.py",
@@ -1421,13 +1611,33 @@
   },
   {
     "path": "video-subtitler/tests/test_probe_refresh.py",
-    "sha256": "be4561425f947df12e14cc1bb3f3c7453d52a66554c8f0c43f8084705956cf56",
-    "size": 1236
+    "sha256": "4d5cfe8d802f6d6d21d576d4bbfa78c71f52a3e133a4160c4fbaa2983c3a8305",
+    "size": 2419
+  },
+  {
+    "path": "video-subtitler/tests/test_property_reliability_and_media.py",
+    "sha256": "8f7ea37b92cb84484b40918562b41fc78df32a3366237baebc7a087276885f66",
+    "size": 17094
+  },
+  {
+    "path": "video-subtitler/tests/test_property_state_machine.py",
+    "sha256": "4dbc4e32d3225f8e4b1f02071858ca514470f3538ea745016580234c7ca27027",
+    "size": 10641
+  },
+  {
+    "path": "video-subtitler/tests/test_property_subtitles.py",
+    "sha256": "6845824ec98136e792ce46799ac865c4f3f4124a4b90443303306ba9e3346202",
+    "size": 8292
+  },
+  {
+    "path": "video-subtitler/tests/test_property_translation_and_paths.py",
+    "sha256": "37b6cf54dcea5b865e6b161ee7be811bedc922dd0e160d58c9bfd080d38ca4c9",
+    "size": 8270
   },
   {
     "path": "video-subtitler/tests/test_render_performance.py",
-    "sha256": "521b903b9fa3bfec88735f662bbe6a76b73c580206eac1fb0d65c12ecfb742c4",
-    "size": 9940
+    "sha256": "d085f48e41de2cde949d986c30ff2510a721f2ff6a9fa0bc645ec11a639f3a1b",
+    "size": 11021
   },
   {
     "path": "video-subtitler/tests/test_renderer_cancel.py",
@@ -1446,13 +1656,18 @@
   },
   {
     "path": "video-subtitler/tests/test_router_fallback.py",
-    "sha256": "81cc67a894df4ce489d3f0a3a212cb81dc5fd75f371561aa9143f4f6e305337f",
-    "size": 5344
+    "sha256": "6a8dbfa75e9d848eaed1259f907294179556f2406ae3ba6bd125f9827e6a1ee0",
+    "size": 10205
+  },
+  {
+    "path": "video-subtitler/tests/test_smart_segmentation_and_single_line.py",
+    "sha256": "5669600cad977cad7c2b3ead793acd7ece4d6ffa0089e2ba2ca9d91655c4ea77",
+    "size": 11889
   },
   {
     "path": "video-subtitler/tests/test_speech_segmentation.py",
-    "sha256": "c6d023683fd10dc1698251b50fde3c13ae13ff231d1d33513424b028e04cf5d9",
-    "size": 9918
+    "sha256": "affc612dc8e0853e5c6d973af7912e3983700726ec82c387a06b8c103794f4c3",
+    "size": 13775
   },
   {
     "path": "video-subtitler/tests/test_startup_lightweight.py",
@@ -1466,33 +1681,33 @@
   },
   {
     "path": "video-subtitler/tests/test_subtitle_editing.py",
-    "sha256": "8d4dfb81b848ec645b2caf63d73e4f21ed96c9eb3ee56f3487ba66a3ffdb3fbe",
-    "size": 9617
+    "sha256": "721195872214a240c8142727d6b210a4f59cbe552e9d0cece5c23ad0a784b53d",
+    "size": 26187
   },
   {
     "path": "video-subtitler/tests/test_subtitle_followup_round2.py",
-    "sha256": "bfb8398b4131b3cfe69ab7195b21dd94f09ab124d0ec11cd6a7b6e2ad76e2569",
-    "size": 6885
+    "sha256": "a2ce3aeb1e0a04f51fcb1bdc76e5dd1fee5022477642d598bf23a8a28114805c",
+    "size": 12563
   },
   {
     "path": "video-subtitler/tests/test_subtitle_reference.py",
-    "sha256": "b117fadb98e9ed5726f514f53cc0efe40fee905f95283d83a2f72d9eb0f687e2",
-    "size": 2445
+    "sha256": "c3377688aabb883d7cc2850e90202d4c02676f27b514484e9d40d648c8b4a864",
+    "size": 3919
   },
   {
     "path": "video-subtitler/tests/test_subtitler.py",
-    "sha256": "df01b5d633281ac618d7cc9de2b46a17587d91ac5f9784efbbfd1d7c996cf9ab",
-    "size": 6444
+    "sha256": "686c8ff899d2b5e9b3b42244ea138953e75ad43c3d623ea68e1f2076f64030a8",
+    "size": 7471
   },
   {
     "path": "video-subtitler/tests/test_task_lifecycle.py",
-    "sha256": "55940c98482821a7399d7198002ccfd4ece1b1db800af619d50527b05c08b9dc",
-    "size": 8487
+    "sha256": "8811e43297911450ccbd6635ffa3333fe7d07f9997c122adaa8c601600cad6cc",
+    "size": 8517
   },
   {
     "path": "video-subtitler/tests/test_task_recovery_followup.py",
-    "sha256": "bd5f372ff1583f5dd2a8060e0acaeafb94d511523645d024c3931794d947a98e",
-    "size": 15883
+    "sha256": "bc51b34e179d357d2f147a217bd928736e94b6bf5f462c07972d52a53ce96387",
+    "size": 16581
   },
   {
     "path": "video-subtitler/tests/test_top_video_quality.py",
@@ -1501,8 +1716,8 @@
   },
   {
     "path": "video-subtitler/tests/test_transcriber.py",
-    "sha256": "bf985039188633852d56a334dbaadddfcacce5d64d41a2c62f08a99652c74569",
-    "size": 6919
+    "sha256": "08118b01f990d99e11c577dce76cf87b45b245b03690f28f9b7384dfeeefcbc9",
+    "size": 12396
   },
   {
     "path": "video-subtitler/tests/test_translation_delivery.py",
@@ -1516,8 +1731,8 @@
   },
   {
     "path": "video-subtitler/tests/test_translation_integrity.py",
-    "sha256": "2267092a00e3eace71d7ff2182a2da0b8094d3666ead42ac532995d20f02311f",
-    "size": 11075
+    "sha256": "d677c0c6cfe431bad04e304c5ff9fadc6d69bcfc83da36e9a857ba6bd4ba3e15",
+    "size": 25028
   },
   {
     "path": "video-subtitler/tests/test_visual_name_translation.py",
@@ -1548,6 +1763,11 @@
     "path": "video-subtitler/tests/test_windows_session_cross_volume.py",
     "sha256": "a4ba4925bc0087a4657457d18484082ccca051d9e92ff25b6b42bb75c7cd450a",
     "size": 2715
+  },
+  {
+    "path": "video-subtitler/tests/test_youtube_native_download.py",
+    "sha256": "4260a474efee20c0e29bd9bc516c7422be6dbaef05dc821fd8999c4ecf570994",
+    "size": 6291
   },
   {
     "path": "video-subtitler/tests/test_ytdlp_bundled_ffmpeg.py",
@@ -1581,22 +1801,27 @@
   },
   {
     "path": "交付说明.txt",
-    "sha256": "8f44a3cec2e0c0888f16c0d70f538e2065edb26d372231466d72a9c7ee656931",
-    "size": 740
+    "sha256": "046f413c3974d9b50e8b3ddb91cd611520fad8ec84d937f304fd2d8cc44b744b",
+    "size": 584
   },
   {
     "path": "开发说明.md",
-    "sha256": "d81daeafa781cb39e545a57093632ee2826663107e0ae8ed31855e31813029ca",
-    "size": 8053
+    "sha256": "86ff0f9c674d498ce3f2c5b742d900565beef8cbb234959db98f966759466231",
+    "size": 10862
+  },
+  {
+    "path": "更新日志.md",
+    "sha256": "31f2fd9a658eb6188c3078432168e6b2c438e28fde17d7721213a7b74f905fe7",
+    "size": 2823
   },
   {
     "path": "源码验证.md",
-    "sha256": "4f4b35ed4907459d7492b3a7014c64400abfe31efe944a3cd23aec4465f00035",
-    "size": 5887
+    "sha256": "41ee7f90ac7f9a19520092186b56c03db6c162f5b0174e940a476a74680ce90b",
+    "size": 6563
   },
   {
     "path": "第三方说明.md",
-    "sha256": "42955627f8e21bf93ccbc641b5e4af7138b3d13fa5f8acf62a6ad134556f0afd",
-    "size": 1899
+    "sha256": "784594c2f09a8cc77302f6f64b8fd0a9ea709564f14e3383473ee0da3cd86e56",
+    "size": 3295
   }
 ]

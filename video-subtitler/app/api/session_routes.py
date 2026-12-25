@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import asyncio
-import queue
 import secrets
 import time
 from collections.abc import Callable
+from ipaddress import ip_address
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -44,24 +45,27 @@ def session_routes(runtime: EngineRuntime, session_token: str | None,
 
     @router.get("/api/v1/events")
     async def events():
-        """SSE 任务事件流，空闲时每 15 秒发送带水位的心跳。"""
-        q, cursor = runtime.events.subscribe_with_sequence()
+        """SSE 任务事件流，零线程池占用，空闲时每 15 秒发送带水位的心跳。"""
+        loop = asyncio.get_running_loop()
+        q, cursor = runtime.events.subscribe_async_with_sequence(loop)
 
         async def gen():
-            loop = asyncio.get_running_loop()
             try:
                 yield ": connected\n\n"
                 heartbeat = time.monotonic() + 15
                 while not runtime.exiting:
                     try:
-                        ev = await loop.run_in_executor(None, q.get, True, 1)
+                        remaining = max(0.5, heartbeat - time.monotonic())
+                        ev = await asyncio.wait_for(q.get(), timeout=remaining)
+                        if ev is None:
+                            break
                         yield ev.to_sse()
-                    except queue.Empty:
+                    except asyncio.TimeoutError:
                         if time.monotonic() >= heartbeat:
                             heartbeat = time.monotonic() + 15
                             yield f": keep-alive {runtime.events.sequence}\n\n"
             finally:
-                runtime.events.unsubscribe(q)
+                runtime.events.unsubscribe_async(q)
 
         return StreamingResponse(gen(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache",
@@ -75,20 +79,23 @@ def install_local_guard(app: FastAPI, runtime: EngineRuntime, session_token: str
     @app.middleware("http")
     async def local_guard(request, call_next):
         """已配对的桌面引擎同时验证回环地址、请求来源及会话凭据。"""
-        from ipaddress import ip_address
-        from urllib.parse import urlsplit
-
         host = request.headers.get("host", "")
         origin = request.headers.get("origin")
         try:
             authority = urlsplit("//" + host)
             is_local_host = (authority.hostname in {"127.0.0.1", "localhost", "::1"}
-                             and not (authority.path or authority.query or authority.fragment or authority.username))
+                             and not (authority.path or authority.query or authority.fragment
+                                      or authority.username or authority.password))
             if (host or session_token) and not is_local_host:
                 return JSONResponse({"detail": "仅允许本机访问"}, status_code=403)
-            if session_token and (not request.client or not ip_address(request.client.host).is_loopback):
-                return JSONResponse({"detail": "仅允许本机访问"}, status_code=403)
-            if origin and (session_token or request.method not in {"GET", "HEAD", "OPTIONS"}):
+            peer = request.client.host if request.client else ""
+            if session_token:
+                if not peer or not ip_address(peer).is_loopback:
+                    return JSONResponse({"detail": "仅允许本机访问"}, status_code=403)
+            elif peer and peer != "testclient":
+                if not ip_address(peer).is_loopback:
+                    return JSONResponse({"detail": "仅允许本机访问"}, status_code=403)
+            if origin:
                 parsed = urlsplit(origin)
                 if parsed.scheme != request.url.scheme or parsed.netloc.lower() != host.lower():
                     return JSONResponse({"detail": "跨站请求已拒绝"}, status_code=403)

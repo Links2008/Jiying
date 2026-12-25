@@ -15,7 +15,8 @@ internal static class Program
     static int Main()
     {
         var subtitleWorkflowOnly = Environment.GetEnvironmentVariable("JIYING_SUBTITLE_WORKFLOW_ONLY") == "1";
-        if (subtitleWorkflowOnly) Console.OutputEncoding = new UTF8Encoding(false);
+        var subtitleOpacityOnly = Environment.GetEnvironmentVariable("JIYING_SUBTITLE_OPACITY_ONLY") == "1";
+        if (subtitleWorkflowOnly || subtitleOpacityOnly) Console.OutputEncoding = new UTF8Encoding(false);
         var failures = new List<string>();
         var glyphFonts = new HashSet<string>();
         var enhancedTask = System.Text.Json.JsonSerializer.Deserialize<TaskItem>(
@@ -25,6 +26,8 @@ internal static class Program
             Console.Error.WriteLine("FAIL 旧版增强任务仍可读取，但不提供超分阶段");
             return 1;
         }
+        var cpuOnlyCheck = Environment.GetEnvironmentVariable("JIYING_TEST_CPU_ONLY") == "1";
+        if (cpuOnlyCheck) DesktopRendering.Initialize(["--cpu-only"]);
         var app = new Application();
         app.DispatcherUnhandledException += (_, e) => { failures.Add(e.Exception.ToString()); e.Handled = true; };
         app.Resources["BoolToVisibility"] = new BooleanToVisibilityConverter();
@@ -39,19 +42,55 @@ internal static class Program
             Environment.SetEnvironmentVariable("JIYING_UI_SETTINGS_PATH", previousSettingsPath);
             return 1;
         }
+        System.Threading.SynchronizationContext.SetSynchronizationContext(
+            new System.Windows.Threading.DispatcherSynchronizationContext(app.Dispatcher));
         var window = new MainWindow();
+        if (Environment.GetEnvironmentVariable("JIYING_OFFSCREEN") == "1")
+        {
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Top = window.Left = -15000;
+            window.ShowInTaskbar = window.ShowActivated = false;
+        }
 
         window.Loaded -= window.Window_Loaded;
         // 专项 Wine 宿主只替换测试中文回退；完整 Windows 回归仍检查产品字体。
         if (subtitleWorkflowOnly && Environment.GetEnvironmentVariable("WINEPREFIX") is not null)
             window.Resources["AppFont"] = new FontFamily(new Uri("pack://application:,,,/Jiying.Native;component/Assets/Fonts/"),
                 "./#Sora, file:///C:/windows/Fonts/#Noto Sans CJK SC");
-        window.Show();
+        if (subtitleOpacityOnly) app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        else window.Show();
         _ = app.Dispatcher.InvokeAsync(async () =>
         {
             try
             {
+                if (subtitleOpacityOnly)
+                { await SubtitleOutputRegression.CheckBackgroundPreview(window, Check); return; }
                 await Task.Delay(600);
+                Check(!DesktopRendering.AllowBackdrop(false, 2, true), "Windows 10 关闭系统亚克力与圆角调用");
+                Check(DesktopRendering.AllowBackdrop(true, 2, true), "高性能桌面可启用原生背景");
+                Check(!DesktopRendering.AllowBackdrop(true, 1, true), "基础图形层级关闭系统模糊");
+                Check(!DesktopRendering.AllowEffects(0, false, false, false)
+                      && !DesktopRendering.AllowEffects(2, true, false, false)
+                      && !DesktopRendering.AllowEffects(2, false, true, false)
+                      && !DesktopRendering.AllowEffects(2, false, false, true), "软件渲染、远程和高对比度关闭动效");
+                if (cpuOnlyCheck)
+                {
+                    Check(DesktopRendering.CpuOnly && !DesktopRendering.Animations && !DesktopRendering.NativeBackdrop,
+                        "仅 CPU 启动关闭窗口特效");
+                    foreach (var theme in new[] { "dark", "light" })
+                    {
+                        window.Settings.Theme = theme;
+                        window.ApplyThemeWithTransition();
+                        Check(window.Background is SolidColorBrush { Color.A: 255 } && window.MistLayer.Opacity == 0
+                            && window.BackgroundImage.Source is null && window.Opacity == 1, $"软件渲染 {theme} 保持实色且不解码背景");
+                    }
+                    window.ApplyGpuStatus(new GpuStatus { Supported = false });
+                    Check(!window.DownloadGpuButton.IsEnabled && window.DownloadGpuButton.Visibility == Visibility.Collapsed
+                        && window.GpuStatusText.Text.Contains("CPU"), "仅 CPU 模式隐藏显卡组件下载");
+                    return;
+                }
+                if (Environment.GetEnvironmentVariable("JIYING_DIALOG_CHECK") is { Length: > 0 } directory)
+                { await DialogPerformanceRegression.Run(window, Check, directory); return; }
                 if (int.TryParse(Environment.GetEnvironmentVariable("JIYING_LIVE_ENGINE_PORT"), out var livePort))
                 { await LiveParseRegression.Run(window, livePort, Check, Capture); return; }
                 if (Environment.GetEnvironmentVariable("JIYING_SIMPLE_PARSE_ONLY") == "1")
@@ -189,13 +228,14 @@ internal static class Program
                       window.FindName("BilibiliQrImage") is Image && window.FindName("BilibiliQrStatus") is TextBlock,
                       "扫码面板、二维码与状态控件存在且初始隐藏");
                 var defaultPath = UiSettings.DefaultOutputDirectory;
-                Check(defaultPath == (Directory.Exists(@"D:\") ? @"D:\即影\Downloads" : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "即影")),
+                var hasFixedD = UiSettings.IsFixedWritableDDrive();
+                Check(defaultPath == (hasFixedD ? @"D:\即影\Downloads" : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "即影")),
                       "New installations prefer D drive and fall back when D is absent");
                 Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
                 File.WriteAllText(settingsPath, """{"outputDirectory":"D:\\即影\\Downloads"}""");
                 var migrated = UiSettings.Load();
                 Check(migrated.OutputDirectory ==
-                      (Directory.Exists(@"D:\") ? @"D:\即影\Downloads" : defaultPath),
+                      (hasFixedD ? @"D:\即影\Downloads" : defaultPath),
                       "D drive default is kept even before its download folder is created");
                 var customPath = Path.GetTempPath();
                 File.WriteAllText(settingsPath, System.Text.Json.JsonSerializer.Serialize(new { outputDirectory = customPath }));
@@ -280,9 +320,8 @@ internal static class Program
                 var recognize = window.RecognizeCheck;
                 var translate = window.TranslateCheck;
                 var subtitleMode = window.SubtitleModeBox;
-                var subtitleAdvanced = window.SubtitleAdvanced;
-                Check(subtitleMode.Items.Count == 4 && !subtitleAdvanced.IsExpanded,
-                      "字幕模式包含只识别画面人名，高级选项默认折叠");
+                Check(subtitleMode.Items.Count == 4 && window.FindName("SubtitleAdvanced") is null,
+                      "解析页保留字幕模式，模型和接口集中到设置");
                 subtitleMode.SelectedValue = "visual";
                 Check(recognize.IsChecked != true && translate.IsChecked != true &&
                       window.SubtitleOutputBox.IsEnabled && await window.EnsureWhisperReadyAsync(),
@@ -295,12 +334,11 @@ internal static class Program
                 subtitleMode.SelectedValue = "translate";
                 await Task.Delay(270);
                 Check(recognize.IsChecked == true && translate.IsChecked == true &&
-                      window.TranslationParseBox.SelectedValue?.ToString() == "llm" &&
+                      window.TranslationSettingsBox.SelectedValue?.ToString() == "llm" &&
                       window.TranslationLanguageRow.Visibility == Visibility.Visible,
                       "Translation mode enables recognition and its translation provider together");
-                var personNotes = window.PersonNotesCheck;
-                Check(personNotes.Visibility == Visibility.Visible && personNotes.IsChecked == false,
-                      "翻译模式提供默认关闭的英文人名注释");
+                Check(window.FindName("PersonNotesCheck") is null,
+                      "解析页移除右上角人名注释快捷项");
                 window.SubtitleOutputBox.SelectedValue = "burn";
                 subtitleMode.SelectedValue = "none";
                 await Task.Delay(270);
@@ -308,7 +346,6 @@ internal static class Program
                       window.SubtitleOutputBox.SelectedValue?.ToString() == "softmux" &&
                       window.BurnCard.Visibility == Visibility.Collapsed,
                       "No-subtitle mode clears dependent switches and hides burn settings");
-                Check(personNotes.Visibility == Visibility.Collapsed, "未翻译时隐藏人名注释入口");
                 translate.IsChecked = false;
                 recognize.IsChecked = false;
                 window.SyncDependentControls(false);
@@ -334,9 +371,8 @@ internal static class Program
                 await Task.Delay(270);
                 Check(recognize.IsChecked != true && translate.IsChecked != true &&
                       translate.Visibility == Visibility.Visible && translationRow.Visibility == Visibility.Visible &&
-                      window.TranslationProviderRow.Visibility == Visibility.Visible &&
-                      window.SpeechModelRow.Visibility == Visibility.Collapsed,
-                      "画面人名模式开放翻译入口并隐藏语音模型设置");
+                      window.FindName("SubtitleAdvanced") is null,
+                      "画面人名模式开放翻译入口且不在解析页暴露重复模型控件");
                 translate.IsChecked = true;
                 window.SubtitleMode_Changed(translate, new RoutedEventArgs());
                 Check(recognize.IsChecked != true && subtitleMode.SelectedValue?.ToString() == "visual",
@@ -448,7 +484,7 @@ internal static class Program
                       Math.Abs(window.ProbePreviewThumb.Height - 67.5) < .1,
                       "紧凑预览使用左侧小缩略图和右侧画质，避免大图挤出下载按钮");
                 Check(Math.Abs(window.ProbePanel.Margin.Top - 30) < .1, "Preview keeps the original 30-pixel top spacing");
-                Check(window.SubtitleDialog.Width > 640 && window.SubtitleDialog.Width <= 940 && Math.Abs(window.DeleteDialog.Width - 520) < .1, "字幕对照窗口扩宽，并保持删除窗口尺寸");
+                Check(window.SubtitleDialog.Width > 640 && window.SubtitleDialog.Width <= 880 && Math.Abs(window.DeleteDialog.Width - 520) < .1, "字幕对照窗口更紧凑，并保持删除窗口尺寸");
                 Check(MainWindow.OutputPickerStart(Path.Combine(Path.GetDirectoryName(settingsPath)!, "not-created", "nested")) ==
                       Path.GetDirectoryName(settingsPath), "原生文件夹选择器从最近存在的输出目录打开");
                 formatList.IsDropDownOpen = true;
@@ -475,20 +511,15 @@ internal static class Program
                 Capture("JIYING_PARSE_SUBTITLE_SCREENSHOT");
                 window.Width = 860;
                 window.Height = 560;
-                subtitleAdvanced.IsExpanded = true;
+                window.ShowView("settings", animateDeparture: false);
+                window.SpeechSettings.IsExpanded = true;
+                await Task.Delay(345);
                 window.UpdateLayout();
                 Check(subtitleMode.SelectedValue?.ToString() == "translate" &&
-                      window.WhisperParseBox.SelectedValue?.ToString() == "small",
-                      "Opening advanced settings preserves the subtitle mode and model");
-                foreach (var name in new[] { "LlmBaseParseBox", "LlmModelParseBox", "AsrBaseParseBox", "AsrModelParseBox" })
-                {
-                    var control = Field<FrameworkElement>(name);
-                    var host = window.ParseLayout;
-                    var left = control.TranslatePoint(new Point(), host).X;
-                    Check(control.ActualWidth > 0 && left >= 0 && left + control.ActualWidth <= host.ActualWidth + 1,
-                          name + " fits when advanced settings are expanded at the minimum width");
-                }
-                subtitleAdvanced.IsExpanded = false;
+                      window.WhisperSettingsBox.SelectedValue?.ToString() == "small" &&
+                      window.SourceLanguageBox.IsVisible && window.FindName("SubtitleAdvanced") is null,
+                      "语音与接口在设置里，保留解析页字幕模式与原模型");
+                window.ShowView("parse", animateDeparture: false);
                 var parseScroller = window.ParseScroller;
                 submitButton.BringIntoView();
                 window.UpdateLayout();
@@ -497,6 +528,13 @@ internal static class Program
                 Check(submitPosition.Y >= 0 && submitPosition.Y + window.SubmitButton.ActualHeight <= parseScroller.ActualHeight + 1,
                       "The task submit button remains reachable in the minimum window size");
                 var toastHost = window.ToastHost;
+                var pendingBeforeInitialList = new TaskListViewModel();
+                pendingBeforeInitialList.MarkSubmitted("speedy");
+                var finished = new TaskSnapshot([new TaskItem { Id = "speedy", Status = "completed", Title = "测试完成" }], null);
+                var completionCount = 0;
+                pendingBeforeInitialList.Apply(finished, ["speedy"], new HashSet<string>(), _ => completionCount++);
+                pendingBeforeInitialList.Apply(finished, ["speedy"], new HashSet<string>(), _ => completionCount++);
+                Check(completionCount == 1, "首份完整历史前的快速完成也提示一次");
                 window.ShowToast("任务已创建", "测试提示一");
                 var firstToast = toastHost.Children[^1];
                 window.ShowToast("检查失败", "测试提示二");
@@ -576,7 +614,19 @@ internal static class Program
                 }
                 window.Width = 860;
                 window.Height = 560;
+                window.QueueBadgeText.Text = window.DoneBadgeText.Text = "128";
                 window.UpdateLayout();
+                foreach (var name in new[] { "Queue", "Done" })
+                {
+                    var badge = Field<Border>($"{name}Badge");
+                    var nav = Field<Button>($"{name}Nav");
+                    var number = Field<TextBlock>($"{name}BadgeText");
+                    var bounds = badge.TransformToAncestor(nav).TransformBounds(new Rect(badge.RenderSize));
+                    Check(bounds.Left >= 0 && bounds.Right <= nav.ActualWidth &&
+                          bounds.Top >= 0 && bounds.Bottom <= nav.ActualHeight &&
+                          number.ActualWidth > 16 && number.ActualHeight <= badge.ActualHeight,
+                          $"{name} 紧凑底栏完整显示三位角标及边缘");
+                }
                 var screenshotPath = Environment.GetEnvironmentVariable("JIYING_UI_SCREENSHOT");
                 if (!string.IsNullOrWhiteSpace(screenshotPath))
                 {
@@ -586,13 +636,6 @@ internal static class Program
                     encoder.Frames.Add(BitmapFrame.Create(bitmap));
                     using var stream = File.Create(screenshotPath);
                     encoder.Save(stream);
-                }
-                foreach (var name in new[] { "LlmBaseParseBox", "LlmModelParseBox", "AsrBaseParseBox", "AsrModelParseBox" })
-                {
-                    var control = Field<FrameworkElement>(name);
-                    var host = window.ParseLayout;
-                    var left = control.TranslatePoint(new Point(), host).X;
-                    Check(left >= 0 && left + control.ActualWidth <= host.ActualWidth + 1, name + " fits the minimum window width");
                 }
                 window.ShowView("settings");
                 await Task.Delay(550);
@@ -622,12 +665,11 @@ internal static class Program
                 Check(window.RootGrid.Clip is RectangleGeometry { RadiusX: 12, RadiusY: 12 }, "Restored window clips content to rounded corners");
                 ui.Theme = "light";
                 window.ApplyThemeWithTransition();
-                Check(!SystemParameters.ClientAreaAnimation || window.ThemeTransitionLayer.Source is BitmapSource
-                    && window.ThemeTransitionLayer.Visibility == Visibility.Visible, "Theme switch starts from a captured full-window frame");
-                Check(await UiTiming.Until(() => window.ThemeTransitionLayer.Visibility == Visibility.Collapsed
-                    && window.ThemeTransitionLayer.Source is null && !window.ThemeTransitionLayer.HasAnimatedProperties),
-                    "Theme crossfade clears its snapshot after the transition");
+                Check(window.FindName("ThemeTransitionLayer") is null, "主题切换不再分配整窗快照");
+                Check(await UiTiming.Until(() => window.BackgroundImage.Opacity >= .15), "背景淡入后恢复设定透明度");
                 Check(((SolidColorBrush)window.Resources["WindowBrush"]).Color.R == 252 && ((SolidColorBrush)window.Resources["TextBrush"]).Color.R == 48, "浅色背板和文字恢复原版色调");
+                Check(window.BackgroundImage.Opacity >= .15 && window.BackgroundVeil.Opacity <= .51 && window.Opacity == 1,
+                      "明亮主题增加纹理可见度并保持字与控件不透明");
                 var defaultOutput = UiSettings.DefaultOutputDirectory;
                 Check(defaultOutput == defaultPath, "Default download directory stays portable");
                 ui.Theme = oldTheme;
@@ -667,7 +709,8 @@ internal static class Program
                 if (originalSettings is null)
                 {
                     File.Delete(settingsPath);
-                    Directory.Delete(Path.GetDirectoryName(settingsPath)!);
+                    var settingsDirectory = Path.GetDirectoryName(settingsPath)!;
+                    if (Directory.Exists(settingsDirectory)) Directory.Delete(settingsDirectory);
                 }
                 else File.WriteAllBytes(settingsPath, originalSettings);
                 Environment.SetEnvironmentVariable("JIYING_UI_SETTINGS_PATH", previousSettingsPath);
@@ -699,6 +742,13 @@ internal static class Program
             var ordinary = new ArtifactItem { Id = 101, Kind = "subtitle", Language = "en", Path = "video.en.srt", TaskId = "edit-test" };
             var bilingual = new ArtifactItem { Id = 102, Kind = "bilingual", Language = "zh+en", Path = "video.zh+en.srt", TaskId = "edit-test" };
             Check(ordinary.IsSubtitle && bilingual.IsSubtitle, "单语与双语字幕均可编辑");
+            var repairTask = new TaskItem { Status = "failed", SubtitleMode = "burn",
+                Artifacts = [ordinary, new ArtifactItem { Kind = "video" }] };
+            Check(repairTask.CanRetrySubtitles, "已有源片的字幕失败任务可以只补字幕");
+            repairTask.Status = "completed";
+            repairTask.Stages = [new StageInfo { Stage = "render", Status = "pending" }];
+            Check(repairTask.SubtitlesReadyForExport && repairTask.StatusText.Contains("视频待生成"),
+                  "字幕就绪与视频待生成分别反馈");
             window.DoneTasks.Clear();
             window.DoneTasks.Add(new TaskItem
             {
@@ -737,8 +787,18 @@ internal static class Program
             var rejectSave = false;
             var rejectRender = false;
             var renderAccepted = false;
-            var originalText = "1\n00:00:00,000 --> 00:00:01,000\n识别错字\nWrong\n\n";
+            var originalText = "1\n00:00:00,000 --> 00:00:01,000\n识别错字\nWrong\n\n" +
+                               "2\n00:00:06,120 --> 00:00:08,400\n另一条字幕\nNext line\n\n" +
+                               "3\n00:00:07,000 --> 00:00:09,000\n跟播字幕\nFollow playback\n\n";
             var corrected = originalText.Replace("识别错字", "识别正确").Replace("Wrong", "Corrected");
+            var playbackVideo = Environment.GetEnvironmentVariable("JIYING_PLAYBACK_VIDEO");
+            var compatibleAudio = Environment.GetEnvironmentVariable("JIYING_PLAYBACK_AUDIO");
+            var sample = new PngBitmapEncoder();
+            sample.Frames.Add(BitmapFrame.Create(BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgr24,
+                null, new byte[] { 64, 122, 218 }, 3)));
+            using var sampleStream = new MemoryStream();
+            sample.Save(sampleStream);
+            var frameBytes = sampleStream.ToArray();
             var serverTask = Task.Run(ServeSubtitleRequests);
             try
             {
@@ -750,6 +810,30 @@ internal static class Program
                 await Task.Delay(350);
                 window.UpdateLayout();
                 Check(window.ToastHost.Children.Count == 0, "正常打开字幕时没有错误提示");
+                Check(Math.Abs(window.SubtitleSaveButton.ActualHeight - window.SubtitleRenderButton.ActualHeight) < .1 &&
+                      Math.Abs(window.SubtitleSaveButton.TranslatePoint(new Point(), window.SubtitleDialog).Y -
+                               window.SubtitleRenderButton.TranslatePoint(new Point(), window.SubtitleDialog).Y) < 1,
+                      "两个保存按钮高度和位置对齐");
+                Button Clip(int number) => window.SubtitleTimelineTrack.Children.OfType<Button>()
+                    .Single(clip => clip.Tag is SubtitleCue cue && cue.Number == number.ToString());
+                var previousFirstFrames = requests.Count(r => r.Path.EndsWith("/preview-frame?time_ms=0"));
+                Clip(1).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Clip(2).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Until(() => window.SubtitleFrameImage.Source is not null);
+                Check(window.SubtitleRows.SelectedItem is SubtitleCue { Number: "2" } &&
+                      window.SubtitleFrameTime.Text == "00:00:06.120" &&
+                      requests.Any(r => r.Path.EndsWith("/preview-frame?time_ms=6120")) &&
+                      requests.Count(r => r.Path.EndsWith("/preview-frame?time_ms=0")) == previousFirstFrames,
+                    "快速点选时间轴片段仅加载最新的视频帧，选中对应字幕");
+                Check(window.SubtitleReviewBox.IsVisible && window.SubtitleTermsButton.IsVisible &&
+                      window.SubtitleExportButton.IsVisible, "字幕编辑器显示待校、术语和导出入口");
+                window.SubtitleReviewBox.SelectedIndex = 1;
+                Check(window.SubtitleRows.SelectedItem is SubtitleCue { Number: "2" } &&
+                      window.SubtitleFrameTime.Text == "00:00:06.120", "待校入口跳到原声时间与字幕行");
+                window.SubtitleTermsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(window.SubtitleTermsPanel.IsVisible && window.SubtitleTermsText.Text == "红杉中国=HongShan",
+                      "本集术语独立加载");
+                window.SubtitleTermsCloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Capture("JIYING_SUBTITLE_EDITOR_SCREENSHOT");
                 var width = window.Width;
                 var height = window.Height;
@@ -763,11 +847,17 @@ internal static class Program
                 {
                     window.Width = dimensions.Item1;
                     window.Height = dimensions.Item2;
-                    text.Text = string.Concat(Enumerable.Repeat(originalText, 100));
                     window.UpdateLayout();
                     await Task.Delay(100);
                     var overlay = window.ModalOverlay;
-                    foreach (var name in new[] { "SubtitleRows", "SubtitleSaveButton", "SubtitleRenderButton", "SubtitleHint" })
+                    var picture = window.SubtitleEditorPicture;
+                    var previewTop = picture.TranslatePoint(new Point(), overlay).Y;
+                    var previewBottom = picture.TranslatePoint(new Point(0, picture.ActualHeight), overlay).Y;
+                    var timelineTop = window.SubtitleTimelineTrack.TranslatePoint(new Point(), overlay).Y;
+                    Check(previewBottom - previewTop > 120 && timelineTop - previewBottom is >= 0 and <= 66,
+                          $"预览与时间轴之间留白紧凑（{timelineTop - previewBottom:F1} DIP，{dimensions}）");
+                    foreach (var name in new[] { "SubtitleRows", "SubtitleTimelineTrack", "SubtitleFrameImage",
+                                                 "SubtitleSaveButton", "SubtitleRenderButton", "SubtitleHint" })
                     {
                         var element = Field<FrameworkElement>(name);
                         var bounds = element.TransformToAncestor(overlay).TransformBounds(new Rect(element.RenderSize));
@@ -783,28 +873,54 @@ internal static class Program
                 window.Height = height;
                 var rows = window.SubtitleRows;
                 Check(rows.Visibility == Visibility.Visible && text.Visibility == Visibility.Collapsed, "正常字幕使用逐条列表");
-                ((SubtitleCue)rows.Items[0]).Text = "识别正确\nCorrected";
-                Check(text.Text == corrected, "逐条文字修改同步保存稿并保留时间轴");
+                Clip(1).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Until(() => window.SubtitleFrameImage.Source is not null &&
+                    requests.Any(r => r.Path.EndsWith("/preview-frame?time_ms=0")));
+                if (File.Exists(playbackVideo))
+                {
+                    Clip(2).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Task.Delay(170);
+                    window.SubtitlePlaybackButton.Focus();
+                    window.SubtitlePlaybackButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Until(() => ((SubtitleCue)rows.Items[2]).IsPlaybackCurrent, 14);
+                    var player = window.SubtitlePlayerHost.Children.OfType<MediaElement>().Single();
+                    var usedFallback = requests.Any(r => r.Path.EndsWith("/preview-media?audio_only=true"));
+                    Check(player.HasAudio && (long)player.Position.TotalMilliseconds >= 7000 &&
+                          rows.SelectedItem is SubtitleCue { Number: "3" } &&
+                          usedFallback == (Environment.GetEnvironmentVariable("JIYING_PLAYBACK_EXPECT_FALLBACK") == "1"),
+                          "播放有音轨并自动跟随到下一条字幕");
+                    window.SubtitlePlaybackButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var paused = player.Position;
+                    await Task.Delay(350);
+                    Check((player.Position - paused).Duration() < TimeSpan.FromMilliseconds(110) &&
+                          rows.SelectedItem is SubtitleCue { Number: "3" } &&
+                          window.SubtitlePlaybackButton.Content?.ToString() == "播放", "暂停保持当前画面与可编辑字幕");
+                    Clip(1).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                var cue = (SubtitleCue)rows.Items[0];
+                const string correctedCue = "识别正确\nCorrected";
+                cue.Text = correctedCue;
+                Check(text.Text == originalText, "逐条输入无需重新生成完整保存稿");
                 var save = window.SubtitleSaveButton;
                 var render = window.SubtitleRenderButton;
                 save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await saveReached.Task.WaitAsync(TimeSpan.FromSeconds(3));
-                Check(!save.IsEnabled && !render.IsEnabled && text.IsReadOnly, "保存期间锁定输入和操作");
+                Check(!save.IsEnabled && !render.IsEnabled && !rows.IsEnabled, "保存期间锁定输入和操作");
                 save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 releaseSave.TrySetResult();
                 await Until(() => !window.SubtitleBusy);
-                Check(requests.Count(request => request.Method == "PUT") == 1 && text.Text == corrected, "重复保存只发出一次请求，并保留修改内容");
+                Check(requests.Count(request => request.Method == "PUT") == 1 && cue.Text == correctedCue, "重复保存只发出一次请求，并保留修改内容");
                 Check(window.SubtitleHint.Text.Contains("已保存") && render.IsEnabled, "保存后仍能继续修改和生成视频");
                 rejectSave = true;
                 render.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Until(() => !window.SubtitleBusy);
-                Check(!requests.Any(request => request.Path.EndsWith("/rerender")) && text.Text == corrected &&
+                Check(!requests.Any(request => request.Path.EndsWith("/rerender")) && cue.Text == correctedCue &&
                       window.SubtitleHint.Text.Contains("保存失败"), "字幕保存失败时阻止生成并保留修改");
                 rejectSave = false;
                 rejectRender = true;
                 render.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Until(() => !window.SubtitleBusy);
-                Check(window.SubtitleHint.Text.Contains("未启动") && render.IsEnabled && text.Text == corrected, "视频生成提交失败后保留字幕并允许重试");
+                Check(window.SubtitleHint.Text.Contains("未启动") && render.IsEnabled && cue.Text == correctedCue, "视频生成提交失败后保留字幕并允许重试");
                 rejectRender = false;
                 window.ToastHost.Children.Clear();
                 render.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -830,9 +946,9 @@ internal static class Program
                 window.ToastHost.Children.Clear();
             }
 
-            async Task Until(Func<bool> ready)
+            async Task Until(Func<bool> ready, int waitSeconds = 3)
             {
-                var deadline = DateTime.UtcNow.AddSeconds(3);
+                var deadline = DateTime.UtcNow.AddSeconds(waitSeconds);
                 while (!ready() && DateTime.UtcNow < deadline) await Task.Delay(10);
                 if (!ready()) throw new TimeoutException("字幕操作未在规定时间内完成");
             }
@@ -884,8 +1000,23 @@ internal static class Program
                         };
                         var status = "200 OK";
                         var path = request[1].Split('?', 2)[0];
-                        var body = request[0] == "GET" && path.EndsWith("/content")
-                            ? System.Text.Json.JsonSerializer.Serialize(new { text = originalText })
+                        if (request[0] == "GET" && path.EndsWith("/preview-frame"))
+                        {
+                            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {frameBytes.Length}\r\nConnection: close\r\n\r\n"), stop.Token);
+                            await stream.WriteAsync(frameBytes, stop.Token);
+                            continue;
+                        }
+                        var body = request[0] == "GET" && path.EndsWith("/preview-media")
+                            ? System.Text.Json.JsonSerializer.Serialize(new
+                              {
+                                  path = request[1].Contains("audio_only=true") ? compatibleAudio : playbackVideo,
+                                  audio_only = request[1].Contains("audio_only=true")
+                              })
+                            : request[0] == "GET" && path.EndsWith("/content")
+                            ? System.Text.Json.JsonSerializer.Serialize(new {
+                                text = originalText, terms_language = "en", terms_text = "红杉中国=HongShan",
+                                review_issues = new[] { new { time_ms = 6120, reason = "第 2 句待补译" } }
+                            })
                             : path == "/api/v1/tasks" ? System.Text.Json.JsonSerializer.Serialize(new[] { fixture })
                             : "{\"ok\":true,\"status\":\"running\"}";
                         if (request[0] == "PUT")
@@ -981,7 +1112,10 @@ internal static class Program
 
         void CheckDefaultOutputPaths()
         {
-            var videos = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "即影");
+            var videosFolder = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+            if (videosFolder.Length == 0)
+                videosFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Videos");
+            var videos = Path.Combine(videosFolder, "即影");
             var dPath = @"D:\即影\Downloads";
             Check(UiSettings.ResolveDefaultOutputDirectory(true) == dPath && UiSettings.ResolveDefaultOutputDirectory(false) == videos,
                   "D drive is preferred and missing D drive falls back to user Videos");
@@ -1095,6 +1229,10 @@ internal static class Program
                     window.ToastHost.Children.Clear();
                 }
             }
+            window.ControlsAreLoading = true;
+            window.WhisperSettingsBox.SelectedValue = "small";
+            window.SyncDependentControls(false);
+            window.ControlsAreLoading = false;
         }
 
         async Task CheckLoginConfigRecovery()
@@ -1190,7 +1328,7 @@ internal static class Program
             var engine = window.Engine;
 
             var originalRecognize = window.RecognizeCheck.IsChecked;
-            var provider = window.AsrProviderParseBox;
+            var provider = window.AsrProviderSettingsBox;
             var originalProvider = provider.SelectedValue;
             window.ControlsAreLoading = true;
             try

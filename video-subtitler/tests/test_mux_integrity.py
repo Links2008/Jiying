@@ -156,7 +156,7 @@ def test_video_only_pipeline_fails_and_preserves_split_inputs(real_split_inputs,
     assert runner._store.get_task(task["id"])["status"] == "failed"
     assert runner._store.stage_status(task["id"], "download") == "failed"
     assert runner._store.list_artifacts(task["id"]) == []
-    work = runner._data / "tmp" / task["id"]
+    work = output / ".jiying-work" / task["id"]
     assert (work / video.name).read_bytes() == video.read_bytes()
     assert (work / audio.name).read_bytes() == audio.read_bytes()
-    assert not output.exists()
+    assert not any(path.is_file() for path in output.iterdir())

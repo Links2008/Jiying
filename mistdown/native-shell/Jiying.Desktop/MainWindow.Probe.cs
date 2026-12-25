@@ -13,11 +13,13 @@ namespace Jiying.Desktop;
 
 public partial class MainWindow
 {
-    private static readonly HttpClient ThumbnailClient = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private static readonly HttpClient ThumbnailClient = new() { Timeout = TimeSpan.FromSeconds(8) };
     private ProbeResult? _probe;
     internal ProbeResult? ProbeResult { get => _probe; set => _probe = value; }
     private CancellationTokenSource? _probeStop;
-    private CancellationTokenSource? _probeThumbnailStop;
+    private readonly LatestOperationSlot _preconnectSlot = new();
+    private string _lastPreconnectedHost = "";
+    private readonly LatestOperationSlot _probeThumbnailSlot = new();
     private int _probeSequence;
     private bool _submitting;
     internal CancellationTokenSource? ProbeCancellation { set => _probeStop = value; }
@@ -35,8 +37,8 @@ public partial class MainWindow
 
     internal async Task ProbeAsync(bool forceRefresh = false)
     {
-        // 连续回车不重启同一次解析；换链接已取消的请求可以被新请求替换。
-        if (_probeStop is { IsCancellationRequested: false }) return;
+        // 连续回车不重启同一次解析；强制刷新（如登录后重取画质）允许中断旧请求并重跑。
+        if (!forceRefresh && _probeStop is { IsCancellationRequested: false }) return;
         var url = NormalizeUrl(UrlBox.Text);
         if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) || parsed.Scheme is not ("http" or "https"))
         {
@@ -56,8 +58,9 @@ public partial class MainWindow
         }
 
         UrlBox.Text = url;
+        _preconnectSlot.Cancel();
         _probeStop?.Cancel();
-        _probeThumbnailStop?.Cancel();
+        _probeThumbnailSlot.Cancel();
         using var probeStop = CancellationTokenSource.CreateLinkedTokenSource(_windowToken);
         _probeStop = probeStop;
         var sequence = Interlocked.Increment(ref _probeSequence);
@@ -73,11 +76,21 @@ public partial class MainWindow
             if (sequence != _probeSequence) return;
             _probe = probe;
             ProbeTitle.Text = string.IsNullOrWhiteSpace(probe.Title) ? "未命名视频" : probe.Title;
-            var duration = probe.Duration > 0 ? " · 时长 " + TimeSpan.FromSeconds(probe.Duration).ToString(@"m\:ss") : "";
+            var duration = "";
+            if (probe.Duration > 0)
+            {
+                var ts = TimeSpan.FromSeconds(probe.Duration);
+                var formatted = ts.TotalHours >= 1
+                    ? $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+                    : ts.ToString(@"m\:ss");
+                duration = " · 时长 " + formatted;
+            }
             ProbeMeta.Text = duration.TrimStart(' ', '·');
             ProbeQualityHint.Text = probe.QualityNotice;
             ProbeQualityHint.Visibility = string.IsNullOrWhiteSpace(probe.QualityNotice) ? Visibility.Collapsed : Visibility.Visible;
-            AccountQualityButton.Visibility = (IsBilibiliUrl(url) && probe.AuthStatus != "loaded"
+            AccountQualityButton.Content = _youtubeLoginControls ? "登录来源" : "更多画质";
+            AccountQualityButton.Visibility = (_youtubeLoginControls && (_config.Download.YoutubeCookies.Length > 0 || _config.Download.YoutubeBrowser.Length > 0)
+                || IsBilibiliUrl(url) && probe.AuthStatus != "loaded"
                 || PlatformConnectionWindow.PlatformForUrl(url) == "xiaohongshu" && !string.IsNullOrWhiteSpace(probe.QualityNotice))
                 ? Visibility.Visible : Visibility.Collapsed;
             Replace(ProbeFormats, probe.Formats.Count > 0 ? probe.Formats : [new FormatInfo { FormatId = "source", Label = "源画质" }]);
@@ -86,7 +99,6 @@ public partial class MainWindow
             ProbePanel.Visibility = Visibility.Visible;
             AnimateCard(ProbePanel);
             UpdateSubmitHint();
-            QueueSubtitlePreview();
         }
         catch (OperationCanceledException error) when (probeStop.IsCancellationRequested && error.InnerException is not TimeoutException) { }
         catch (Exception ex)
@@ -97,6 +109,7 @@ public partial class MainWindow
             SyncPlatformLoginControls();
             if (_authRequired && BilibiliLoginBar.Visibility == Visibility.Visible)
             {
+                if (_youtubeLoginControls) ParseAuthHint.Text = ex.Message + "\n" + ParseAuthHint.Text;
                 ParseFailure.Visibility = Visibility.Collapsed;
                 return;
             }
@@ -123,7 +136,7 @@ public partial class MainWindow
         ConnectPlatformButton.IsEnabled = !busy;
         ProbeButtonIcon.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
         ProbeSpinner.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        if (!busy || !SystemParameters.ClientAreaAnimation)
+        if (!busy || !DesktopRendering.Animations)
             ProbeSpinnerRotate.BeginAnimation(RotateTransform.AngleProperty, null);
         else if (!ProbeSpinnerRotate.HasAnimatedProperties)
             ProbeSpinnerRotate.BeginAnimation(RotateTransform.AngleProperty,
@@ -132,7 +145,7 @@ public partial class MainWindow
         UrlClipboardPath.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, busy ? "AccentBrush" : "MutedBrush");
         UrlClipboardIcon.BeginAnimation(OpacityProperty, null);
         UrlClipboardIcon.Opacity = 1;
-        if (busy && SystemParameters.ClientAreaAnimation)
+        if (busy && DesktopRendering.Animations)
             UrlClipboardIcon.BeginAnimation(OpacityProperty, new DoubleAnimation(1, .45, TimeSpan.FromMilliseconds(550))
             { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
     }
@@ -147,18 +160,56 @@ public partial class MainWindow
         var recognize = RecognizeCheck.IsChecked == true;
         var translate = TranslateCheck.IsChecked == true;
         var burn = (recognize || _ui.VisualNamesOnly) && Selected(SubtitleOutputBox, "softmux") == "burn";
+        var bilingual = BilingualSubtitlesEnabled;
+        var personNotes = _ui.VisualNamesOnly;
+        var backgroundOpacity = recognize ? SubtitleBackgroundOpacity : 0;
         var color = SubtitleColorValue();
-        if (burn && !Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$"))
+        if ((burn || bilingual || backgroundOpacity > 0) && !ValidSubtitleColor(color))
         {
             ShowError("字幕颜色请输入 #RRGGBB 格式，例如 #FFFFFF。");
-            SubtitleCustomColorBox.Focus();
+            ShowSubtitleStyleSettings(SubtitleCustomColorBox);
             return;
         }
-        if (translate && !_ui.VisualNamesOnly && Selected(TranslationParseBox, "null") != "llm")
+        var bottomColor = bilingual ? BilingualBottomColorValue() : "";
+        if (bilingual && InvalidBottomColor(bottomColor))
+        {
+            ShowError("下行颜色请输入 #RRGGBB 格式，例如 #78D5FF。");
+            ShowSubtitleStyleSettings(BilingualBottomCustomColorBox);
+            return;
+        }
+        if (translate && !_ui.VisualNamesOnly && Selected(TranslationSettingsBox, "null") != "llm")
         {
             ShowError("请先选择翻译引擎。");
             return;
         }
+        var url = UrlBox.Text.Trim();
+        var request = new SubmitTaskRequest
+        {
+            Url = url,
+            ProbeId = _probe.ProbeId,
+            Resolution = format.FormatId == "source" ? "best" : format.FormatId,
+            Langs = translate ? _selectedLanguages.ToArray() : [],
+            Recognize = recognize,
+            Translate = translate,
+            Burn = burn,
+            Bilingual = bilingual,
+            BilingualOrder = bilingual ? BilingualOrder : "",
+            BilingualBottomSize = bilingual ? BilingualBottomSize : 0,
+            BilingualBottomColor = bottomColor,
+            PersonNotes = personNotes,
+            AudioSubtitles = _ui.VisualNamesOnly ? false : null,
+            OutputDirectory = OutputPathBox.Text.Trim(),
+            FontName = Selected(FontNameBox),
+            FontSize = SubtitleFontSize,
+            SubtitleBackgroundOpacity = backgroundOpacity,
+            SubtitleBackgroundColor = SubtitleBackgroundColor,
+            Position = Selected(SubtitlePositionBox, "bottom"),
+            SourceLanguage = Selected(SourceLanguageBox),
+            Outline = (int)OutlineSlider.Value,
+            Color = color,
+            VerticalOffset = (int)VerticalOffsetSlider.Value,
+            HorizontalOffset = _ui.SubtitleHorizontalOffset
+        };
         _submitting = true;
         SubmitButton.IsEnabled = false;
         SubmitButton.Content = "正在准备…";
@@ -168,27 +219,8 @@ public partial class MainWindow
             if (!await SaveEngineConfigAsync(false)) return;
             if (recognize && !await EnsureWhisperReadyAsync()) return;
             SubmitButton.Content = "正在创建任务…";
-            var task = await _engine.SubmitAsync(new SubmitTaskRequest
-            {
-                Url = UrlBox.Text.Trim(),
-                Resolution = format.FormatId == "source" ? "best" : format.FormatId,
-                Langs = translate ? _selectedLanguages.ToArray() : [],
-                Recognize = recognize,
-                Translate = translate,
-                Burn = burn,
-                Bilingual = burn && translate && BilingualCheck.IsChecked == true,
-                PersonNotes = _ui.VisualNamesOnly || recognize && PersonNotesCheck.IsChecked == true,
-                AudioSubtitles = _ui.VisualNamesOnly ? false : null,
-                OutputDirectory = OutputPathBox.Text.Trim(),
-                FontName = Selected(FontNameBox),
-                FontSize = IntValue(Selected(FontSizeBox), 18),
-                Position = Selected(SubtitlePositionBox, "bottom"),
-                SourceLanguage = Selected(SourceLanguageBox),
-                Outline = (int)OutlineSlider.Value,
-                Color = color,
-                VerticalOffset = (int)VerticalOffsetSlider.Value,
-                HorizontalOffset = _ui.SubtitleHorizontalOffset
-            }, _windowToken);
+            var task = await _engine.SubmitAsync(request, _windowToken);
+            TaskList.MarkSubmitted(task.Id);
             ShowToast("任务已创建", task.DisplayTitle);
             ShowView("queue");
             MarkTaskChanged(task.Id);
@@ -201,8 +233,8 @@ public partial class MainWindow
 
     internal async Task<bool> EnsureWhisperReadyAsync()
     {
-        if (RecognizeCheck.IsChecked != true || Selected(AsrProviderParseBox, "faster-whisper") == "cloud") return true;
-        var status = await _engine.GetWhisperStatusAsync(Selected(WhisperParseBox, "small"), _windowToken);
+        if (RecognizeCheck.IsChecked != true || Selected(AsrProviderSettingsBox, "faster-whisper") == "cloud") return true;
+        var status = await _engine.GetWhisperStatusAsync(Selected(WhisperSettingsBox, "small"), _windowToken);
         ApplyWhisperStatus(status);
         if (status.Downloaded && status.Status is not ("downloading" or "loading")) return true;
         WhisperPrompt.Visibility = Visibility.Visible;
@@ -216,42 +248,85 @@ public partial class MainWindow
         var format = FormatList?.SelectedItem as FormatInfo;
         var parts = new List<string> { format?.SizeText ?? "大小未知" };
         if (format is not null) parts.Insert(0, format.Label);
+        if (!_ui.VisualNamesOnly && RecognizeCheck.IsChecked == true && Selected(AsrProviderSettingsBox, "faster-whisper") == "cloud")
+            parts.Add($"在线听写将向{(AsrVendorSettingsBox.SelectedItem as ComboBoxItem)?.Content}上传音频");
         parts.Add(_ui.VisualNamesOnly ? "识别画面英文人名" : RecognizeCheck.IsChecked != true ? "仅下载视频" :
             TranslateCheck.IsChecked == true ? $"识别并翻译 {_selectedLanguages.Count} 种目标语言" : "识别源语言字幕");
         if (RecognizeCheck.IsChecked == true || _ui.VisualNamesOnly)
             parts.Add(Selected(SubtitleOutputBox, "softmux") != "burn" ?
-                (_ui.VisualNamesOnly || PersonNotesCheck.IsChecked == true ? "内嵌样式轨 · 检测到人名时使用 MKV" : "内嵌软字幕 + SRT") :
-                BilingualCheck.IsChecked == true && TranslateCheck.IsChecked == true ? "双语字幕烧录" : "硬字幕烧录");
+                (BilingualSubtitlesEnabled ? "MKV 双语样式轨 + SRT" :
+                    _ui.VisualNamesOnly ? "内嵌样式轨 · 检测到人名时使用 MKV" : "内嵌软字幕 + SRT") :
+                BilingualSubtitlesEnabled ? "双语字幕烧录" : "硬字幕烧录");
         SubmitHint.Text = string.Join("，", parts);
     }
 
-    private void FormatList_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSubmitHint();
+    private void FormatList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateSubmitHint();
+        RenderSubtitleStylePreview();
+    }
+
+    private void ClearUrl_Click(object sender, RoutedEventArgs e)
+    {
+        UrlBox.Clear();
+        UrlBox.Focus();
+    }
 
     private void UrlBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter) return;
         e.Handled = true;
-        _ = ProbeAsync();
+        _ = RunWindowOperationAsync("解析视频", () => ProbeAsync());
     }
 
     private void UrlBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         Interlocked.Increment(ref _probeSequence);
+        _preconnectSlot.Cancel();
         _probeStop?.Cancel();
-        _probeThumbnailStop?.Cancel();
+        _probeThumbnailSlot.Cancel();
         _bilibiliLoginStop?.Cancel();
         _probe = null;
         _authRequired = false;
         if (AccountQualityButton is not null) AccountQualityButton.Visibility = Visibility.Collapsed;
         if (UrlPlaceholder is not null)
             UrlPlaceholder.Visibility = string.IsNullOrWhiteSpace(UrlBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        if (ClearUrlButton is not null)
+            ClearUrlButton.Visibility = UrlBox.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (ProbePanel is not null) ProbePanel.Visibility = Visibility.Collapsed;
         if (ParseFailure is not null) ParseFailure.Visibility = Visibility.Collapsed;
         if (ProbeFormats is not null) ProbeFormats.Clear();
         if (ProbeThumbnail is not null) ProbeThumbnail.Source = null;
-        _previewStop?.Cancel();
         SyncPlatformLoginControls();
         if (ProbeButton is not null && ParseLoading is not null) SetProbeBusy(false);
+        QueueProbePreconnect(UrlBox.Text);
+    }
+
+    private void QueueProbePreconnect(string raw)
+    {
+        // 仅在输入防抖后做底层 TLS 预热，绝不发送 /api/v1/probe 或修改任何界面状态。
+        if (!_engine.IsConnected || string.IsNullOrWhiteSpace(raw)) return;
+        var url = NormalizeUrl(raw);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.IsLoopback) return;
+        var host = uri.Host;
+        if (string.IsNullOrWhiteSpace(host) || !host.Contains('.')
+            || string.Equals(host, Volatile.Read(ref _lastPreconnectedHost), StringComparison.OrdinalIgnoreCase))
+            return;
+        var scope = _preconnectSlot.Begin(_windowToken);
+        _ = RunWindowOperationAsync("预热解析连接", async () =>
+        {
+            using (scope)
+            {
+                try
+                {
+                    await Task.Delay(180, scope.Token).ConfigureAwait(false);
+                    if (scope.Token.IsCancellationRequested) return;
+                    Volatile.Write(ref _lastPreconnectedHost, host);
+                    await _engine.PreconnectProbeAsync(url, scope.Token).ConfigureAwait(false);
+                }
+                catch { }
+            }
+        }, scope.Token);
     }
 
     private void Example_Click(object sender, RoutedEventArgs e)
@@ -296,18 +371,11 @@ public partial class MainWindow
 
     private void QueueProbeThumbnail(string url, int sequence)
     {
-        var source = CancellationTokenSource.CreateLinkedTokenSource(_windowToken);
-        _probeThumbnailStop = source;
-        var token = source.Token;
+        var scope = _probeThumbnailSlot.Begin(_windowToken);
         _ = RunWindowOperationAsync("读取解析封面", async () =>
         {
-            try { await LoadRemoteImageAsync(ProbeThumbnail, url, sequence, token); }
-            finally
-            {
-                if (ReferenceEquals(_probeThumbnailStop, source)) _probeThumbnailStop = null;
-                source.Dispose();
-            }
-        }, token);
+            using (scope) await LoadRemoteImageAsync(ProbeThumbnail, url, sequence, scope.Token);
+        }, scope.Token);
     }
 
     private async Task LoadRemoteImageAsync(Image image, string url, int sequence, CancellationToken token)
@@ -318,7 +386,10 @@ public partial class MainWindow
         {
             var bytes = await ThumbnailClient.GetByteArrayAsync(uri, token);
             if (sequence != _probeSequence || token.IsCancellationRequested) return;
-            var bitmap = await Task.Run(() => BitmapFromBytes(bytes), token);
+            // 保留窗口放大后的清晰度，避免给 264 DIP 的封面上传整张 4K 纹理。
+            var scale = VisualTreeHelper.GetDpi(image).DpiScaleX * RootGrid.LayoutTransform.Value.M11;
+            var decodeWidth = Math.Max(512, (int)Math.Ceiling(264 * scale));
+            var bitmap = await Task.Run(() => BitmapFromBytes(bytes, decodeWidth), token);
             if (sequence == _probeSequence && !token.IsCancellationRequested) RevealThumbnail(image, bitmap);
         }
         catch (Exception ex) when (ex is HttpRequestException or FileFormatException or NotSupportedException or ArgumentException) { }
@@ -329,7 +400,7 @@ public partial class MainWindow
         image.BeginAnimation(OpacityProperty, null);
         image.Source = bitmap;
         image.Opacity = 1;
-        if (SystemParameters.ClientAreaAnimation)
+        if (DesktopRendering.Animations)
             image.BeginAnimation(OpacityProperty,
                 new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(185)) { EasingFunction = EaseOut, FillBehavior = FillBehavior.Stop });
     }

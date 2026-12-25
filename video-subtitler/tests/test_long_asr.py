@@ -69,6 +69,49 @@ def test_chunk_bounds_global_times_and_language_lock(tmp_path):
     assert not list((tmp_path / 'parts').glob('asr-*'))
 
 
+def test_direct_transcript_joins_whisper_windows_but_keeps_pauses(tmp_path, monkeypatch):
+    worker = FasterWhisperTranscriber(Config({'transcriber': {'idle_unload_minutes': 0}}))
+    windows = [
+        ("I'd like to", [("I'd", .2, .5), (" like", .5, .8), (" to", .8, 1)]),
+        ("take another look at this.", [("take", 1.07, 1.32), (" another", 1.32, 1.6),
+                                       (" look", 1.6, 1.8), (" at", 1.8, 2), (" this.", 2, 2.3)]),
+        ("Then we can start", [("Then we can start", 3.3, 4.2)]),
+        ("Yeah.", [("Yeah.", 4.28, 4.5)]),
+        ("Time for a break.", [("Time for a break.", 5.2, 5.9)]),
+    ]
+    clips = [SimpleNamespace(text=text, start=words[0][1], end=words[-1][2],
+                             words=[SimpleNamespace(word=w, start=s, end=e) for w, s, e in words])
+             for text, words in windows]
+    model = SimpleNamespace(transcribe=lambda *a, **kw: (iter(clips), SimpleNamespace(duration=6, language='en')))
+    monkeypatch.setattr(worker, '_load_model', lambda *_args, **_kwargs: model)
+    audio = audio_file(tmp_path / 'input.wav', seconds=6)
+
+    result = run(worker, audio, tmp_path)
+
+    assert result.segments == [Segment(.2, 2.3, "I'd like to take another look at this."),
+                               Segment(3.3, 4.2, "Then we can start"),
+                               Segment(4.28, 4.5, "Yeah."), Segment(5.2, 5.9, "Time for a break.")]
+
+
+def test_local_whisper_receives_bounded_pcm_without_wav_round_trip(tmp_path, monkeypatch):
+    import numpy as np
+
+    worker = FasterWhisperTranscriber(Config({'transcriber': {'idle_unload_minutes': 0}}))
+    monkeypatch.setattr(worker, "_load_model", lambda *args, **kwargs: object())
+    observed = []
+
+    def recognize(model, audio, source_lang, on_progress, vad, word_sink):
+        assert audio.dtype == np.float32 and audio.ndim == 1
+        assert not list((tmp_path / "parts").glob("asr-*"))
+        observed.append((round(float(audio[0]) * 32768), audio.size))
+        return [Segment(0.1, .5, "Hello")], SimpleNamespace(language="en", duration=audio.size / 16000)
+
+    monkeypatch.setattr(worker, "_run_model", recognize)
+    assert run(worker, audio_file(tmp_path / "input.wav"), tmp_path).segments
+    assert observed == [(1, 12 * 16000), (9, 14 * 16000), (19, 5 * 16000)]
+
+
+
 def test_retry_only_decodes_unfinished_parts(tmp_path):
     audio = audio_file(tmp_path / 'input.wav')
     broken = Recognizer(fail_at=8)

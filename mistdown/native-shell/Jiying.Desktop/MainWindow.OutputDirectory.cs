@@ -33,12 +33,24 @@ public partial class MainWindow
 
     internal static string OutputPickerStart(string start)
     {
-        var candidate = Path.IsPathFullyQualified(start.Trim()) ? start.Trim() : null;
-        while (candidate is not null)
+        var trimmed = start.Trim();
+        var candidate = !trimmed.StartsWith(@"\\", StringComparison.Ordinal) && Path.IsPathFullyQualified(trimmed)
+            ? trimmed : null;
+        try
         {
-            if (Directory.Exists(candidate)) return candidate;
-            candidate = Path.GetDirectoryName(candidate);
+            if (candidate is not null)
+            {
+                var root = Path.GetPathRoot(candidate);
+                if (!string.IsNullOrWhiteSpace(root) && !new DriveInfo(root).IsReady)
+                    candidate = null;
+            }
+            while (candidate is not null)
+            {
+                if (Directory.Exists(candidate)) return candidate;
+                candidate = Path.GetDirectoryName(candidate);
+            }
         }
+        catch (Exception) { }
         return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
     }
 
@@ -56,17 +68,31 @@ public partial class MainWindow
         SetOutputDirectory(path);
     }
 
+    private int _diskFreeQuerySeq;
+
     private void UpdateOutputPathUi()
     {
-        OutputPathBox.Text = _ui.OutputDirectory;
-        SettingsPathText.Text = _ui.OutputDirectory;
-        OutputPathSideText.Text = _ui.OutputDirectory;
-        try
+        var path = _ui.OutputDirectory;
+        OutputPathBox.Text = path;
+        SettingsPathText.Text = path;
+        OutputPathSideText.Text = path;
+        DiskFreeText.Text = "保存到本地磁盘";
+        var seq = Interlocked.Increment(ref _diskFreeQuerySeq);
+        // 磁盘空间查询可能触发休眠机械盘或网络映射盘唤醒，改在后台线程执行防止阻塞 UI 线程。
+        _ = RunWindowOperationAsync("读取磁盘剩余空间", async () =>
         {
-            var root = Path.GetPathRoot(_ui.OutputDirectory);
-            var drive = string.IsNullOrWhiteSpace(root) ? null : new DriveInfo(root);
-            DiskFreeText.Text = drive is { IsReady: true } ? $"剩余 {drive.AvailableFreeSpace / 1073741824d:0.#} GB" : "保存到本地磁盘";
-        }
-        catch { DiskFreeText.Text = "保存到本地磁盘"; }
+            var label = await Task.Run(() =>
+            {
+                try
+                {
+                    var root = Path.GetPathRoot(path);
+                    var drive = string.IsNullOrWhiteSpace(root) ? null : new DriveInfo(root);
+                    return drive is { IsReady: true } ? $"剩余 {drive.AvailableFreeSpace / 1073741824d:0.#} GB" : "保存到本地磁盘";
+                }
+                catch { return "保存到本地磁盘"; }
+            });
+            if (_windowToken.IsCancellationRequested || seq != Volatile.Read(ref _diskFreeQuerySeq)) return;
+            DiskFreeText.Text = label;
+        }, _windowToken);
     }
 }

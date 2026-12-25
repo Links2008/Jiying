@@ -19,15 +19,18 @@ public partial class MainWindow
     private void UpdateParseLayout(bool compact)
     {
         var changed = ParseContent.VerticalAlignment != (compact ? VerticalAlignment.Top : VerticalAlignment.Center);
-        var oldTop = IsLoaded ? ParseHero.TranslatePoint(new Point(), ParseView).Y : 0;
-        ParseHeroMove.BeginAnimation(TranslateTransform.YProperty, null);
-        ParseHeroMove.Y = 0;
+        var oldTop = IsLoaded && changed ? ParseHero.TranslatePoint(new Point(), ParseView).Y : 0;
+        if (changed)
+        {
+            ParseHeroMove.BeginAnimation(TranslateTransform.YProperty, null);
+            ParseHeroMove.Y = 0;
+        }
         ParseContent.VerticalAlignment = compact ? VerticalAlignment.Top : VerticalAlignment.Center;
         ParseHeading.Visibility = ParseDescription.Visibility = ParseExamples.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         ParseHeading.FontSize = compact ? 24 : Math.Clamp(RootGrid.ActualWidth * .034, 28, 40);
         ParseHeading.LineHeight = ParseHeading.FontSize * 1.15;
         ParseHeading.Margin = compact ? new Thickness(0, 0, 0, 14) : new Thickness(0);
-        if (!IsLoaded || !changed || !SystemParameters.ClientAreaAnimation) return;
+        if (!IsLoaded || !changed || !DesktopRendering.Animations) return;
         if (!compact) ParseScroller.ScrollToTop();
         ParseView.UpdateLayout();
         ParseHeroMove.BeginAnimation(TranslateTransform.YProperty,
@@ -42,7 +45,7 @@ public partial class MainWindow
         if (group.Template.FindName("ExpandSite", group) is not FrameworkElement body) return;
         var show = group.IsExpanded;
         if (!show && body.IsKeyboardFocusWithin && group.Template.FindName("HeaderSite", group) is ToggleButton header) header.Focus();
-        var animate = e.RoutedEvent != LoadedEvent && IsLoaded && SystemParameters.ClientAreaAnimation;
+        var animate = e.RoutedEvent != LoadedEvent && IsLoaded && DesktopRendering.Animations;
         var width = VisualTreeHelper.GetParent(body) is FrameworkElement { ActualWidth: > 0 } parent
             ? parent.ActualWidth : group.ActualWidth;
         if (group == SpeechSettings || group == AdvancedSettings)
@@ -61,7 +64,7 @@ public partial class MainWindow
         var from = rotate.Angle;
         rotate.BeginAnimation(RotateTransform.AngleProperty, null);
         rotate.Angle = header.IsChecked == true ? 180 : 0;
-        if (!IsLoaded || !SystemParameters.ClientAreaAnimation) return;
+        if (!IsLoaded || !DesktopRendering.Animations) return;
         rotate.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(from, rotate.Angle, TimeSpan.FromMilliseconds(180))
             { EasingFunction = EaseOut, FillBehavior = FillBehavior.Stop });
     }
@@ -76,7 +79,7 @@ public partial class MainWindow
     internal static void AnimateCard(FrameworkElement card)
     {
         ResetView(card);
-        if (!SystemParameters.ClientAreaAnimation) return;
+        if (!DesktopRendering.Animations) return;
         var move = new TranslateTransform();
         card.RenderTransform = move;
         var duration = TimeSpan.FromMilliseconds(220);

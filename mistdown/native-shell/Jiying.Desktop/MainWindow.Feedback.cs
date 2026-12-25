@@ -11,28 +11,39 @@ public partial class MainWindow
 
     internal void OpenModal(FrameworkElement dialog)
     {
-        if (!ReferenceEquals(dialog, SubtitleDialog) && SubtitleDialog.Visibility == Visibility.Visible &&
-            (_subtitleBusy || !ConfirmDiscardSubtitleChanges())) return;
-        if (!ReferenceEquals(dialog, SubtitleDialog)) CancelSubtitleLoad();
+        if (!ReferenceEquals(dialog, SubtitleDialog))
+        {
+            if (SubtitleDialog.Visibility == Visibility.Visible)
+            {
+                if (_subtitleBusy || !ConfirmDiscardSubtitleChanges()) return;
+                ClearSubtitleEditor();
+            }
+            CancelSubtitleLoad();
+        }
         _modalSequence++;
         SubtitleDialog.Visibility = DeleteDialog.Visibility = Visibility.Collapsed;
         dialog.Visibility = Visibility.Visible;
+        ModalOverlay.IsHitTestVisible = true;
         ModalOverlay.Visibility = Visibility.Visible;
         ModalOverlay.BeginAnimation(OpacityProperty, null);
         dialog.BeginAnimation(OpacityProperty, null);
-        ModalOverlay.Opacity = SystemParameters.ClientAreaAnimation ? 0 : 1;
-        dialog.Opacity = SystemParameters.ClientAreaAnimation ? 0 : 1;
+        ModalOverlay.Opacity = DesktopRendering.Animations ? 0 : 1;
+        dialog.Opacity = DesktopRendering.Animations ? 0 : 1;
         dialog.RenderTransformOrigin = new Point(.5, .5);
         var transforms = new TransformGroup();
         transforms.Children.Add(new ScaleTransform(.97, .97));
         transforms.Children.Add(new TranslateTransform(0, 8));
         dialog.RenderTransform = transforms;
-        if (!SystemParameters.ClientAreaAnimation) return;
+        if (!DesktopRendering.Animations)
+        {
+            dialog.RenderTransform = Transform.Identity;
+            return;
+        }
         ModalOverlay.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)));
-        dialog.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(300)) { EasingFunction = EaseOut });
-        ((ScaleTransform)transforms.Children[0]).BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(300)) { EasingFunction = EaseOut });
-        ((ScaleTransform)transforms.Children[0]).BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(300)) { EasingFunction = EaseOut });
-        ((TranslateTransform)transforms.Children[1]).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(300)) { EasingFunction = EaseOut });
+        dialog.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(190)) { EasingFunction = EaseOut });
+        ((ScaleTransform)transforms.Children[0]).BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(190)) { EasingFunction = EaseOut });
+        ((ScaleTransform)transforms.Children[0]).BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(190)) { EasingFunction = EaseOut });
+        ((TranslateTransform)transforms.Children[1]).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(190)) { EasingFunction = EaseOut });
     }
 
     private void CloseModal_Click(object sender, RoutedEventArgs e) => CloseModal();
@@ -43,7 +54,8 @@ public partial class MainWindow
         CancelSubtitleLoad();
         if (ModalOverlay.Visibility != Visibility.Visible) return;
         var modalSequence = ++_modalSequence;
-        if (!SystemParameters.ClientAreaAnimation) { FinishCloseModal(); return; }
+        ModalOverlay.IsHitTestVisible = false;
+        if (!DesktopRendering.Animations) { FinishCloseModal(); return; }
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(150));
         fade.Completed += (_, _) => { if (modalSequence == _modalSequence) FinishCloseModal(); };
         ModalOverlay.BeginAnimation(OpacityProperty, fade);
@@ -51,7 +63,9 @@ public partial class MainWindow
 
     private void FinishCloseModal()
     {
+        if (SubtitleDialog.Visibility == Visibility.Visible) ClearSubtitleEditor();
         ModalOverlay.Visibility = Visibility.Collapsed;
+        ModalOverlay.IsHitTestVisible = true;
         ModalOverlay.BeginAnimation(OpacityProperty, null);
         ModalOverlay.Opacity = 1;
         SubtitleDialog.Visibility = DeleteDialog.Visibility = Visibility.Collapsed;
@@ -60,7 +74,11 @@ public partial class MainWindow
     private void ShowError(string message)
     {
         if (_stop.IsCancellationRequested) return;
-        if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(() => ShowError(message)); return; }
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => ShowError(message));
+            return;
+        }
         ShowToast("操作失败", FriendlyError(message));
     }
 
@@ -73,13 +91,17 @@ public partial class MainWindow
 
     private void NotifyCompleted(TaskItem task)
     {
-        ShowToast("下载已完成", task.DisplayTitle);
+        ShowToast("下载已完成", task.DisplayTitle + " · 可在「已完成」查看", 6000);
     }
 
-    internal void ShowToast(string title, string detail = "")
+    internal void ShowToast(string title, string detail = "", int lifetime = 4200)
     {
         if (_stop.IsCancellationRequested) return;
-        if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(() => ShowToast(title, detail)); return; }
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => ShowToast(title, detail, lifetime));
+            return;
+        }
         var iconPath = new System.Windows.Shapes.Path
         {
             Data = title.Contains("失败") || title.Contains("错误") || title.Contains("未完成")
@@ -106,15 +128,15 @@ public partial class MainWindow
         Grid.SetColumn(text, 1);
         text.Margin = new Thickness(11, 0, 0, 0);
         content.Children.Add(text);
-        var scale = new ScaleTransform(SystemParameters.ClientAreaAnimation ? .98 : 1, SystemParameters.ClientAreaAnimation ? .98 : 1);
-        var move = new TranslateTransform(0, SystemParameters.ClientAreaAnimation ? 14 : 0);
+        var scale = new ScaleTransform(DesktopRendering.Animations ? .98 : 1, DesktopRendering.Animations ? .98 : 1);
+        var move = new TranslateTransform(0, DesktopRendering.Animations ? 14 : 0);
         var card = new Border { Width = 360, Padding = new Thickness(14, 13, 14, 13), CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1), Margin = new Thickness(0, ToastHost.Children.Count == 0 ? 0 : 10, 0, 0), RenderTransformOrigin = new Point(.5, 1), RenderTransform = new TransformGroup { Children = { scale, move } }, Child = content };
         card.SetResourceReference(Border.BackgroundProperty, "ToastBrush");
         card.SetResourceReference(Border.BorderBrushProperty, "BorderStrongBrush");
         ToastHost.Children.Add(card);
-        card.Opacity = SystemParameters.ClientAreaAnimation ? 0 : 1;
-        scale.ScaleX = scale.ScaleY = SystemParameters.ClientAreaAnimation ? .98 : 1;
-        if (SystemParameters.ClientAreaAnimation)
+        card.Opacity = DesktopRendering.Animations ? 0 : 1;
+        scale.ScaleX = scale.ScaleY = DesktopRendering.Animations ? .98 : 1;
+        if (DesktopRendering.Animations)
         {
             var duration = TimeSpan.FromMilliseconds(240);
             card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, duration) { EasingFunction = EaseOut });
@@ -122,14 +144,14 @@ public partial class MainWindow
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, duration) { EasingFunction = EaseOut });
             move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, duration) { EasingFunction = EaseOut });
         }
-        _ = HideToastLaterAsync(card);
+        _ = HideToastLaterAsync(card, lifetime);
     }
 
-    private async Task HideToastLaterAsync(Border card)
+    private async Task HideToastLaterAsync(Border card, int lifetime)
     {
         try
         {
-            await Task.Delay(4200, _windowToken);
+            await Task.Delay(lifetime, _windowToken);
             await Dispatcher.InvokeAsync(() => HideToast(card));
         }
         catch (OperationCanceledException) { }
@@ -138,7 +160,7 @@ public partial class MainWindow
     private void HideToast(Border card)
     {
         if (!ToastHost.Children.Contains(card)) return;
-        if (!SystemParameters.ClientAreaAnimation) { ToastHost.Children.Remove(card); return; }
+        if (!DesktopRendering.Animations) { ToastHost.Children.Remove(card); return; }
         var transforms = (TransformGroup)card.RenderTransform;
         var scale = (ScaleTransform)transforms.Children[0];
         var move = (TranslateTransform)transforms.Children[1];

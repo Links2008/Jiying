@@ -1,8 +1,8 @@
 """双流并发、连接预算、失败收尾与进度的行为验收。"""
+from importlib import import_module
 import threading
 import pytest
 from app.core.errors import AppError, Codes
-from app.services.downloader import native_ranges
 from app.services.engines.base import DownloadProgress
 from test_bilibili_native_download import prepare_engine
 
@@ -18,7 +18,7 @@ def test_audio_and_video_overlap_with_bounded_total_connections(monkeypatch, tmp
         path = directory / target.filename
         path.write_bytes(b'isolated stream')
         return path
-    monkeypatch.setattr(native_ranges, 'download_ranges', download)
+    monkeypatch.setattr(import_module('app.services.downloader.native_ranges'), 'download_ranges', download)
     result = fixture.engine.download('https://www.bilibili.com/video/BVsample', '30116', tmp_path,
                                      on_progress=events.append)
     assert result == [tmp_path / 'clip.mp4']
@@ -40,7 +40,7 @@ def test_failed_stream_stops_sibling_and_never_muxes(monkeypatch, tmp_path):
         if event and event.wait(2):
             stopped.set()
         raise AppError(Codes.NET_FAILED, 'isolated sibling stopped')
-    monkeypatch.setattr(native_ranges, 'download_ranges', download)
+    monkeypatch.setattr(import_module('app.services.downloader.native_ranges'), 'download_ranges', download)
     with pytest.raises(AppError) as caught:
         fixture.engine.download('https://www.bilibili.com/video/BVsample', '30116', tmp_path)
     assert caught.value is failure and stopped.is_set() and not fixture.mux

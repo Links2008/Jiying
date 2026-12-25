@@ -21,19 +21,25 @@ _HEADER = struct.Struct("<IqIII")
 def supports_worker(exe: Path) -> bool:
     """旧桌面程序会把未知参数当正常启动，先读取版本资源。"""
     import ctypes
+    from ctypes import wintypes
 
-    version = ctypes.WinDLL("version")
-    name = ctypes.c_wchar_p(str(exe))
-    size = version.GetFileVersionInfoSizeW(name, None)
+    version = ctypes.WinDLL("version", winmode=0x800)
+    version.GetFileVersionInfoSizeW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
+    version.GetFileVersionInfoSizeW.restype = wintypes.DWORD
+    version.GetFileVersionInfoW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+    version.GetFileVersionInfoW.restype = wintypes.BOOL
+    version.VerQueryValueW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_uint)]
+    version.VerQueryValueW.restype = wintypes.BOOL
+    size = version.GetFileVersionInfoSizeW(str(exe), None)
     if size <= 0:
         return False
     metadata = ctypes.create_string_buffer(size)
-    if not version.GetFileVersionInfoW(name, 0, size, metadata):
+    if not version.GetFileVersionInfoW(str(exe), 0, size, metadata):
         return False
     address, length = ctypes.c_void_p(), ctypes.c_uint()
-    if not version.VerQueryValueW(metadata, ctypes.c_wchar_p("\\"), ctypes.byref(address), ctypes.byref(length)):
+    if not version.VerQueryValueW(metadata, "\\", ctypes.byref(address), ctypes.byref(length)):
         return False
-    if length.value < 16:
+    if length.value < 16 or not address.value:
         return False
     signature, _, major_minor, build_revision = (ctypes.c_uint32 * 4).from_address(address.value)
     return signature == 0xFEEF04BD and (major_minor, build_revision) >= (0x10001, 45 << 16)
@@ -70,23 +76,38 @@ def _open_pipe(name, process, task_id):
 
 
 class OcrPipe:
-    def __init__(self, stream, process, executor, task_id):
+    def __init__(self, stream, process, executor, task_id, *, supports_gray8: bool = False):
         self.stream = stream
         self.process = process
         self.executor = executor
         self.task_id = task_id
+        self.supports_gray8 = supports_gray8
 
     def wait_io(self, process, operation, *args, timeout=20):
         cancel.raise_if_cancelled(self.task_id)
         pending = self.executor.submit(operation, *args)
+        deadline = time.monotonic() + timeout
         try:
-            value = pending.result(timeout=timeout)
-        except TimeoutError as error:
-            if process.poll() is None:
-                process.kill()
-            raise OSError("OCR 帧管道等待超时") from error
-        finally:
+            while True:
+                cancel.raise_if_cancelled(self.task_id)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("OCR 管道响应超时")
+                try:
+                    value = pending.result(timeout=min(0.1, remaining))
+                    break
+                except TimeoutError:
+                    continue
             cancel.raise_if_cancelled(self.task_id)
+        except BaseException as error:
+            if process.poll() is None:
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+            if isinstance(error, TimeoutError):
+                raise OSError("OCR 帧管道等待超时") from error
+            raise
         return value
 
     def _response(self):
@@ -121,8 +142,11 @@ class OcrPipe:
             self.stream.flush()
 
         self.wait_io(self.process, send_end)
-        if self.process.wait(timeout=5) != 0:
-            raise OSError("OCR 子进程退出异常")
+        try:
+            if self.process.wait(timeout=5) != 0:
+                raise OSError("OCR 子进程退出异常")
+        except subprocess.TimeoutExpired as exc:
+            raise OSError("OCR 子进程退出超时") from exc
 
 
 @contextmanager
@@ -131,11 +155,42 @@ def connected_worker(tool: Path, task_id: str):
     with tracked_process([str(tool), "--ocr-worker", name], task_id,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
         raw = _open_pipe(name, process, task_id)
-        with io.BufferedRWPair(raw, raw) as stream, ThreadPoolExecutor(1, "jiying-ocr-io") as executor:
+        stream = io.BufferedRWPair(raw, raw)
+        executor = ThreadPoolExecutor(1, "jiying-ocr-io")
+        failed = False
+        try:
             client = OcrPipe(stream, process, executor, task_id)
             ready = client.wait_io(process, client._response)
             limit = ready.get("max_dimension")
             if ready.get("protocol") != 1 or type(limit) is not int or limit < 2:
                 raise OSError("OCR 协议版本或尺寸协商失败")
+            formats = ready.get("formats")
+            client.supports_gray8 = isinstance(formats, list) and "gray8" in formats
             yield client, limit
             client.finish()
+        except BaseException:
+            failed = True
+            raise
+        finally:
+            # 异常或进程仍存活时，先终止并等待对端断开管道，使工作线程 readline() 立刻 EOF 释放内部缓冲锁，
+            # 防止主线程 stream.close() 与阻塞中的 BufferedRWPair 发生锁死锁。
+            if failed or process.poll() is None:
+                if process.poll() is None:
+                    try:
+                        process.kill()
+                    except OSError:
+                        pass
+                try:
+                    process.wait(timeout=3)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            exited = process.poll() is not None
+            executor.shutdown(wait=exited, cancel_futures=True)
+            try:
+                if exited:
+                    stream.close()
+                else:
+                    # 工作线程仍阻塞在 BufferedRWPair 时仅关闭底层原始管道句柄，避免 reentrant call 崩溃。
+                    raw.close()
+            except (OSError, ValueError):
+                pass

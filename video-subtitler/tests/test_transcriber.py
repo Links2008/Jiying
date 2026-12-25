@@ -5,6 +5,129 @@ from app.services import speech_cuda
 from app.services.transcriber import Segment, Transcript
 
 
+def test_cloud_cancel_closes_only_the_in_flight_request(monkeypatch, tmp_path, pcm_file):
+    import select
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from app.core import cancel
+    from app.core.config import Config
+    from app.core.errors import AppError, Codes
+    from app.services.transcriber import CloudAsrTranscriber
+
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
+    entered = {name: threading.Event() for name in ("held", "other")}
+    finished = {name: threading.Event() for name in entered}
+    release = threading.Event()
+    peer_closed = threading.Event()
+    bodies = []
+    results = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *_):
+            pass
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            name = "held" if b"held.wav" in body else "other"
+            bodies.append((name, body))
+            entered[name].set()
+            if name == "held":
+                while not release.is_set():
+                    readable, _, _ = select.select([self.connection], [], [], 0.02)
+                    if readable:
+                        try:
+                            closed = not self.connection.recv(1)
+                        except ConnectionResetError:
+                            closed = True
+                        if closed:
+                            peer_closed.set()
+                            return
+            else:
+                release.wait(5)
+            payload = b'{"language":"en","segments":[{"start":0,"end":0.2,"text":"ok"}]}'
+            self.send_response(503 if name == "held" else 200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    audio_dir = tmp_path / "语音测试"
+    audio_dir.mkdir()
+    files = {name: audio_dir / f"{name}.wav" for name in entered}
+    audio = pcm_file().read_bytes()
+    for path in files.values():
+        path.write_bytes(audio)
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        server_thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
+        server_thread.start()
+        provider = CloudAsrTranscriber(Config({"transcriber": {"cloud": {
+            "vendor": "openai", "base_url": f"http://127.0.0.1:{server.server_port}",
+            "model": "whisper-1", "timeout": 5}}}))
+
+        def work(name):
+            try:
+                results[name] = provider.transcribe(
+                    files[name], on_progress=lambda *_: cancel.raise_if_cancelled(name))
+            except Exception as error:
+                results[name] = error
+            finally:
+                finished[name].set()
+
+        workers = [threading.Thread(target=work, args=(name,)) for name in entered]
+        try:
+            for worker in workers:
+                worker.start()
+            assert all(event.wait(3) for event in entered.values()), results
+            deadline = time.monotonic() + 1.0
+            cancel.cancel("held")
+            assert finished["held"].wait(max(0, deadline - time.monotonic()))
+            assert peer_closed.wait(max(0, deadline - time.monotonic()))
+            assert isinstance(results["held"], AppError) and results["held"].code == Codes.TASK_CANCELLED
+            assert not finished["other"].is_set()
+            release.set()
+            assert finished["other"].wait(3)
+            assert isinstance(results["other"], Transcript)
+            assert [segment.text for segment in results["other"].segments] == ["ok"]
+            assert sorted(name for name, _ in bodies) == ["held", "other"]
+            assert all(body.count(b'name="timestamp_granularities[]"') == 2 for _, body in bodies)
+        finally:
+            release.set()
+            for worker in workers:
+                worker.join(7)
+            provider.close()
+            cancel.clear("held")
+            server.shutdown()
+            server_thread.join(2)
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_cuda_pause_batch_requires_words_in_every_speech_clip(monkeypatch, complete):
+    from types import SimpleNamespace
+    import faster_whisper
+    from faster_whisper import vad
+    from app.services.transcriber import FasterWhisperTranscriber
+
+    spans = [{"start": 16000 * start, "end": 16000 * (start + 5)} for start in (1, 15, 30, 45)]
+    monkeypatch.setattr(vad, "get_speech_timestamps", lambda *_: spans)
+    model = SimpleNamespace(feature_extractor=SimpleNamespace(sampling_rate=16000))
+    out = [SimpleNamespace(text="Speech", start=start - .12, end=start + 4,
+                           words=[SimpleNamespace(word="Speech", start=start - .12, end=start + .5)],
+                           avg_logprob=-.4, compression_ratio=1.1, no_speech_prob=.03)
+           for start in (1, 15, 30, 45)][:4 if complete else 3]
+
+    def transcribe(audio, **kwargs):
+        assert kwargs["batch_size"] == 4 and len(kwargs["clip_timestamps"]) == 4
+        return iter(out), SimpleNamespace(language="en", duration=60)
+
+    monkeypatch.setattr(faster_whisper, "BatchedInferencePipeline",
+                        lambda _: SimpleNamespace(transcribe=transcribe))
+    result = FasterWhisperTranscriber._batch_spoken_clips(model, SimpleNamespace(size=960000), {}, None)
+    assert (result is not None) == complete
+
+
 def _zh_transcript() -> Transcript:
     return Transcript(language="zh", segments=[
         Segment(0.0, 2.0, "今天天氣真好"),

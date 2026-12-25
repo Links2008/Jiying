@@ -12,7 +12,8 @@ import pytest
 from app.core.config import Config
 from app.core.errors import AppError, Codes
 from app.services.translator import LLMTranslator
-from app.services.video_context import sample_frames, supports_images
+from app.services.transcriber import Segment
+from app.services.video_context import correct_dialogue_names, sample_frames, supports_images
 
 
 def translator(**settings):
@@ -29,6 +30,21 @@ def number(prompt):
 
 BACKGROUND = {'summary': '讨论大语言模型训练的访谈，领会意图是调侃。',
               'evidence_ids': [1], 'frame_ids': [], 'confidence': 'high'}
+
+
+def test_source_context_corrects_only_matching_introductions():
+    context = "张小珺商业访谈录\n今天的嘉宾是连续创业者齐俊元。"
+    segments = [
+        Segment(0, 1.32, "Hello 大家好 我是小俊。"),
+        Segment(1.32, 4.68, "我们今天的嘉宾是齐俊原。"),
+        Segment(4.68, 5.20, "小俊等一下。"),
+        Segment(5.20, 6.10, "我是小军。"),
+    ]
+    assert correct_dialogue_names(segments, context) == [
+        Segment(0, 1.32, "Hello 大家好 我是小珺。"),
+        Segment(1.32, 4.68, "我们今天的嘉宾是齐俊元。"),
+        *segments[2:],
+    ]
 
 
 def test_automatic_background_uses_whole_recording_and_is_reused_without_extra_call(monkeypatch):

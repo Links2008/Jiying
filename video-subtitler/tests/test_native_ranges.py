@@ -1,5 +1,6 @@
 """Real loopback acceptance for yt-dlp's ordered native Range adapter."""
 import hashlib
+import json
 import random
 import re
 import threading
@@ -139,6 +140,22 @@ def test_parallel_native_ranges_preserve_source_sha_and_progress(range_server, y
     assert fractions and fractions == sorted(fractions)
 
 
+def test_successful_ranges_close_normally_without_discarding_connection(range_server, ydl, tmp_path, monkeypatch):
+    target, _, payload = range_server
+    forced = []
+    close = native_ranges._force_close_response
+
+    def observe(response):
+        if response is not None and not response.closed:
+            forced.append(response)
+        close(response)
+
+    monkeypatch.setattr(native_ranges, "_force_close_response", observe)
+    result = native_ranges.download_ranges(ydl, target, tmp_path, concurrency=1)
+    assert not forced
+    assert result.read_bytes() == payload
+
+
 @pytest.mark.parametrize("mode", ["missing-range", "wrong-start", "wrong-end", "wrong-total", "ignore"])
 def test_invalid_range_response_never_becomes_success(range_server, ydl, tmp_path, mode):
     target, state, _ = range_server
@@ -257,3 +274,17 @@ def test_fresh_attempt_never_appends_untracked_old_partial(range_server, ydl, tm
     (tmp_path / (target.filename + ".native-old.part")).write_bytes(b"older cancelled attempt")
     result = native_ranges.download_ranges(ydl, target, tmp_path, None, None, 4)
     assert result.read_bytes() == payload
+
+
+def test_new_range_profile_resumes_existing_checkpoint(range_server, ydl, tmp_path):
+    target, state, payload = range_server
+    old_step = native_ranges.CHUNK_BYTES
+    key = hashlib.sha256(f"{target.url}\0{len(payload)}\0{state['etag']}\0{old_step}".encode()).hexdigest()[:24]
+    partial = tmp_path / f"{target.filename}.native-{key}"
+    partial.with_name(partial.name + ".part").write_bytes(payload[:old_step])
+    partial.with_name(partial.name + ".ytdl").write_text(
+        json.dumps({"downloader": {"current_fragment": {"index": 1}}}), encoding="utf-8")
+    output = native_ranges.download_ranges(ydl, target, tmp_path, concurrency=4,
+                                           preferred_chunk_bytes=old_step//2)
+    assert output.read_bytes() == payload
+    assert sorted(state["starts"]) == list(range(old_step, len(payload), old_step))

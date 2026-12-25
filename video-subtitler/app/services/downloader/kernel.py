@@ -19,10 +19,6 @@ from ...models.db import Store
 
 log = logging.getLogger(__name__)
 
-# 视为分片流的协议前缀（这类流走 yt-dlp -N 并发，不适合 aria2c 分段）
-FRAGMENT_PROTOCOLS = ("m3u8", "dash")
-
-
 @dataclass
 class DownloadJob:
     """一次下载单元（v3：业务 Task 与内核 Job 分离）。"""
@@ -36,12 +32,6 @@ class DownloadJob:
     downloaded: int = 0
     total: int = 0
     speed_bps: float = 0.0
-
-
-def classify_protocol(fmt: dict) -> str:
-    """yt-dlp 格式 dict → 协议归类。"""
-    proto = str(fmt.get("protocol", "https"))
-    return "fragments" if proto.startswith(FRAGMENT_PROTOCOLS) else "direct"
 
 
 class JobRecorder:

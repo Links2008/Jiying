@@ -24,7 +24,8 @@ _RATE = 2
 _REFRESH_SECONDS = 3
 _WINDOW_SECONDS = 45
 _WORD = r"[A-ZÀ-ÖØ-ÞĀ-Ž][A-Za-zÀ-ÖØ-öø-ÿĀ-ž’'-]*"
-_NAME = re.compile(rf"{_WORD}(?: (?:[A-Z]\. )?{_WORD}){{1,3}}")
+_PARTICLE = r"(?:van|von|de|da|del|der|la|le|di|al|bin)"
+_NAME = re.compile(rf"{_WORD}(?: (?:[A-Z]\. |{_PARTICLE} )?{_WORD}){{1,3}}")
 _TITLE = re.compile(r"^(Dr\.?|Prof\.?|Director|Coach|President|Professor)\s+(.+)$", re.I)
 _ROLE = re.compile(r"\b(?:host|guest|founder|chair|CEO|CTO|CFO|director|producer|editor|journalist|"
                    r"professor|lead|researcher|engineer|manager|analyst|reporter|president|correspondent|"
@@ -44,19 +45,30 @@ def _line_text(row: dict) -> str:
 def _candidates(rows: list[dict]) -> dict[str, tuple[str, str, float, float]]:
     candidates = {}
     for row in rows:
-        name = _line_text(row)
-        prefix = ""
-        if titled := _TITLE.fullmatch(name):
-            prefix, name = titled.groups()
-        x, y = float(row["x"]), float(row["y"])
-        height = float(row["height"])
+        try:
+            name = _line_text(row)
+            prefix = ""
+            if titled := _TITLE.fullmatch(name):
+                prefix, name = titled.groups()
+            x, y = float(row["x"]), float(row["y"])
+            height = float(row["height"])
+        except (KeyError, TypeError, ValueError):
+            continue
         eligible = _NAME.fullmatch(name) or prefix and re.fullmatch(_WORD, name)
         if not (eligible and .01 <= y <= .9 and .013 <= height <= .21 and
                 not _ROLE.search(name) and not (_NOT_NAMES & set(name.casefold().split()))):
             continue
-        labels = [(abs(float(item["y"]) - y), _line_text(item)) for item in rows if item is not row
-                  and abs(float(item["x"]) - x) < .075 and abs(float(item["y"]) - y) < .13
-                  and 0 < len(_line_text(item)) <= 92 and _ROLE.search(_line_text(item))]
+        labels = []
+        for item in rows:
+            if item is row:
+                continue
+            try:
+                ix, iy = float(item["x"]), float(item["y"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            label_text = _line_text(item)
+            if abs(ix - x) < .075 and abs(iy - y) < .13 and 0 < len(label_text) <= 92 and _ROLE.search(label_text):
+                labels.append((abs(iy - y), label_text))
         # 无头衔时仍接受持续存在的下沿或角落名牌。中央标题依赖明确的姓名/头衔布局。
         key = name.casefold()
         if not labels and not prefix and (y < .55 or .26 < x < .57
@@ -128,10 +140,15 @@ def _different_frame(pixels, previous, width, height) -> bool:
         return False
     import numpy as np
 
-    current = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width, 4)
-    prior = np.frombuffer(previous, dtype=np.uint8).reshape(height, width, 4)
+    gray_bytes = width * height
+    if len(pixels) == gray_bytes and len(previous) == gray_bytes:
+        current_plane = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width)[::2, ::2]
+        prior_plane = np.frombuffer(previous, dtype=np.uint8).reshape(height, width)[::2, ::2]
+    else:
+        current_plane = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width, 4)[::2, ::2, 0]
+        prior_plane = np.frombuffer(previous, dtype=np.uint8).reshape(height, width, 4)[::2, ::2, 0]
     # 同一灰度采样格上保留相邻变化，忽略不足以构成字形的孤立噪声点。
-    difference = np.subtract(current[::2, ::2, 0], prior[::2, ::2, 0], dtype=np.int16)
+    difference = np.subtract(current_plane, prior_plane, dtype=np.int16)
     changed = np.abs(difference) >= 4
     return (np.count_nonzero(changed) >= 8
             or bool(np.any(changed[1:] & changed[:-1]))
@@ -141,21 +158,25 @@ def _different_frame(pixels, previous, width, height) -> bool:
 def _stream_frames(tool, config, video, traits, task_id, progress):
     if not traits.width or not traits.height or traits.rotation % 90:
         raise ValueError("无法确定流式抽帧尺寸")
+    import numpy as np
     with connected_worker(tool, task_id) as (client, ocr_limit):
         width, height = (traits.height, traits.width) if traits.rotation in (90, 270) else (traits.width, traits.height)
         scale = min(1., min(1280, ocr_limit) / max(width, height))
         width, height = (max(2, 2 * round(value * scale / 2)) for value in (width, height))
+        # 单通道 gray8 输出直接削减 75% FFmpeg 管道流量与内存拷贝；仅兼容老版 worker 时按需转 BGRA。
         args = [find_ffmpeg(config), "-v", "error", "-xerror", "-nostdin", "-threads", "2", "-filter_threads", "2",
+                "-protocol_whitelist", "file",
                 "-i", str(video), "-map", f"0:{traits.stream_index}", "-an", "-sn",
-                "-vf", f"setpts=PTS-STARTPTS,fps={_RATE}:start_time=0,scale={width}:{height},format=gray,format=bgra",
+                "-vf", f"setpts=PTS-STARTPTS,fps={_RATE}:start_time=0,scale={width}:{height},format=gray",
                 "-threads:v", "1", "-c:v", "rawvideo", "-f", "rawvideo", "pipe:1"]
         previous = None
         rows = []
         last_sent = calls = count = 0
         last_report = 0.
+        send_gray = bool(getattr(client, "supports_gray8", False))
         with tempfile.TemporaryFile() as errors:
             with tracked_process(args, task_id, stdout=subprocess.PIPE, stderr=errors) as decoder:
-                bytes_per_frame = width * height * 4
+                bytes_per_frame = width * height
                 while pixels := client.wait_io(decoder, decoder.stdout.read, bytes_per_frame):
                     if len(pixels) != bytes_per_frame:
                         raise OSError("抽帧像素数据不完整")
@@ -165,7 +186,8 @@ def _stream_frames(tool, config, video, traits, task_id, progress):
                         continue
                     if previous is None or pixels != previous and (
                             index - last_sent >= _RATE * _REFRESH_SECONDS or _different_frame(pixels, previous, width, height)):
-                        rows = client.recognize(index, round(at * 1000), width, height, pixels)
+                        payload = pixels if send_gray else np.repeat(np.frombuffer(pixels, dtype=np.uint8), 4).tobytes()
+                        rows = client.recognize(index, round(at * 1000), width, height, payload)
                         previous, last_sent = pixels, index
                         calls += 1
                     yield at, rows
@@ -175,8 +197,8 @@ def _stream_frames(tool, config, video, traits, task_id, progress):
                 if decoder.wait(timeout=5) or count == 0:
                     errors.seek(0)
                     raise OSError("FFmpeg 抽帧失败：" + errors.read(2000).decode("utf-8", errors="replace"))
-                log.info("OCR 内存抽帧完成，抽帧=%d，识别请求=%d，FFmpeg PID=%d，OCR PID=%d",
-                         count, calls, decoder.pid, client.process.pid)
+                log.info("OCR 内存抽帧完成，抽帧=%d，识别请求=%d，格式=%s，FFmpeg PID=%d，OCR PID=%d",
+                         count, calls, "gray8" if send_gray else "bgra8", decoder.pid, client.process.pid)
     progress(1.)
 
 
@@ -186,7 +208,8 @@ def _detect_batches(tool, config, video, task_id, work, progress, duration):
     work.mkdir(parents=True, exist_ok=True)
     for start in range(0, math.ceil(duration), _WINDOW_SECONDS):
         cancel.raise_if_cancelled(task_id)
-        with tempfile.TemporaryDirectory(prefix="jiying-ocr-", dir=work) as temp:
+        ocr_parent = Path(tempfile.gettempdir()) if (os.name == "nt" and len(str(work)) > 180) else work
+        with tempfile.TemporaryDirectory(prefix="jiying-ocr-", dir=ocr_parent) as temp:
             folder = Path(temp)
             result = folder / "lines.json"
             _run([ffmpeg, "-v", "error", "-nostdin", "-ss", str(start), "-i", str(video),

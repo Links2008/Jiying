@@ -1,23 +1,7 @@
-using System.Text.Json;
-using Microsoft.Web.WebView2.Core;
-
 namespace Jiying.Desktop;
 
 public partial class PlatformConnectionWindow
 {
-    private bool _savingSession, _sessionSaved, _saveFailed;
-    private void RecoverQrLoad(CoreWebView2 core, JsonElement state)
-    {
-        if (state.GetProperty("qrReady").GetBoolean() || state.GetProperty("authenticated").GetBoolean())
-        { _qrLoadRetried = true; return; }
-        if (_qrLoadRetried || _closed || _saveFailed || _selectingVideo
-            || DateTime.UtcNow - _qrNavigationStarted < TimeSpan.FromSeconds(_platform == "douyin" ? 20 : 10)
-            || _platform == "douyin" && state.GetProperty("loginReady").GetBoolean()
-            || state.GetProperty("verification").GetBoolean()) return;
-        _qrLoadRetried = true;
-        ConnectionStatus.Text = "官网加载较慢，正在重试二维码…";
-        core.Navigate(_platform == "douyin" ? "https://www.douyin.com/" : "https://www.xiaohongshu.com/explore");
-    }
     // Keep the official QR's expiry, refresh and verification handlers intact.
     internal const string XiaohongshuQrStyleScript = """
         (() => {
@@ -69,85 +53,6 @@ public partial class PlatformConnectionWindow
         })()
         """;
 
-    private async Task InitializeXiaohongshuAsync(CoreWebView2 core)
-    {
-        await core.AddScriptToExecuteOnDocumentCreatedAsync(XiaohongshuQrStyleScript);
-        if (_closed) return;
-        core.NavigationCompleted += (_, e) =>
-        {
-            if (_closed) return;
-            ReloadButton.IsEnabled = true;
-            if (!e.IsSuccess) ConnectionStatus.Text = "二维码未能加载，请检查网络后刷新。";
-        };
-        ConnectionStatus.Text = "正在加载二维码…";
-        core.Navigate("https://www.xiaohongshu.com/explore");
-        await WatchXiaohongshuLoginAsync();
-    }
-    private async Task WatchXiaohongshuLoginAsync()
-    {
-        while (!_closed)
-        {
-            try
-            {
-                var core = Website.CoreWebView2;
-                if (core is not null && !_saveFailed)
-                {
-                    using var json = JsonDocument.Parse(await core.ExecuteScriptAsync(XiaohongshuLoginStateScript));
-                    if (_closed) return;
-                    var state = json.RootElement;
-                    if (state.ValueKind == JsonValueKind.Object)
-                    {
-                        RecoverQrLoad(core, state);
-                        if (state.GetProperty("authenticated").GetBoolean())
-                        {
-                            if (await TrySaveXiaohongshuLoginAsync(true, await ReadSessionCookiesAsync()))
-                            { if (!_closed) DialogResult = true; return; }
-                        }
-                        else if (state.GetProperty("verification").GetBoolean())
-                            ConnectionStatus.Text = "请先完成官网安全验证，完成后将自动显示二维码。";
-                        else if (state.GetProperty("qrReady").GetBoolean())
-                        {
-                            var status = state.GetProperty("qrStatus").GetString();
-                            ConnectionStatus.Text = string.IsNullOrWhiteSpace(status)
-                                ? "等待扫码，手机确认后会自动继续。" : status;
-                        }
-                    }
-                }
-            }
-            catch (Exception) { if (_closed) return; }
-            await Task.Delay(200);
-        }
-    }
-
-    internal async Task<bool> TrySaveXiaohongshuLoginAsync(bool authenticated, IReadOnlyList<WebsiteCookie> cookies)
-    {
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (_closed || _savingSession || _sessionSaved || !authenticated || !cookies.Any(cookie =>
-            cookie.Name == "web_session" && !string.IsNullOrWhiteSpace(cookie.Value)
-            && (cookie.Domain.TrimStart('.').Equals("xiaohongshu.com", StringComparison.OrdinalIgnoreCase)
-                || cookie.Domain.EndsWith(".xiaohongshu.com", StringComparison.OrdinalIgnoreCase))
-            && (cookie.Expires == 0 || cookie.Expires > now))) return false;
-        _savingSession = true;
-        ConnectionStatus.Text = "登录成功，正在连接…";
-        try
-        {
-            await _save(cookies);
-            if (_closed) return false;
-            _sessionSaved = true;
-            VideoUrl = _originalUrl;
-            ConnectionStatus.Text = "已连接，继续解析…";
-            return true;
-        }
-        catch (Exception)
-        {
-            if (!_closed)
-            {
-                _saveFailed = true;
-                ReloadButton.Content = "重试连接";
-                ConnectionStatus.Text = "扫码已完成，但连接保存失败，请重试连接。";
-            }
-            return false;
-        }
-        finally { _savingSession = false; }
-    }
+    internal Task<bool> TrySaveXiaohongshuLoginAsync(bool authenticated, IReadOnlyList<WebsiteCookie> cookies) =>
+        TrySavePlatformLoginAsync(authenticated, cookies);
 }

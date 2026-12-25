@@ -7,6 +7,9 @@ internal static class SelfCheck
 {
     public static void Run()
     {
+        if (DesktopRendering.CpuOnly && (DesktopRendering.NativeBackdrop || DesktopRendering.Animations ||
+            System.Windows.Media.RenderOptions.ProcessRenderMode != System.Windows.Interop.RenderMode.SoftwareOnly))
+            throw new InvalidDataException("软件渲染模式未生效");
         var probe = JsonSerializer.Deserialize<ProbeResult>(
             """{"engine":"yt-dlp","title":"demo","duration":10,"formats":[{"format_id":"18","label":"360p","fps":30,"filesize":1048576}]}""",
             EngineClient.JsonOptions);
@@ -41,6 +44,12 @@ internal static class SelfCheck
         var settings = JsonSerializer.Serialize(new EngineConfigUpdate(), EngineClient.JsonOptions);
         if (settings.Contains("\"cookies\"") || settings.Contains("\"cookies_from_browser\""))
             throw new InvalidDataException("普通设置保存不得重写扫码登录状态");
+        var probeReq = System.Net.Http.Json.JsonContent.Create(
+            new { url = "https://example.test/video.mp4", force_refresh = false },
+            options: EngineClient.JsonOptions);
+        var probeBody = probeReq.ReadAsStringAsync().GetAwaiter().GetResult();
+        if (!probeBody.Contains("\"url\"") || !probeBody.Contains("\"force_refresh\""))
+            throw new InvalidDataException("Probe HTTP JSON serialization failed");
         var payload = System.Xml.Linq.XDocument.Parse(WindowsNotifications.Payload("下载<&>", "标题含有 & 和 < 字符"));
         if (payload.Descendants("text").First().Value != "下载<&>")
             throw new InvalidDataException("Windows 通知必须正确转义视频标题");

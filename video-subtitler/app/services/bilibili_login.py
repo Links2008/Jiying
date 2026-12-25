@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from urllib.request import getproxies
 
 from ..core.errors import AppError, Codes
+from ..core.paths import replace_with_retry
 
 _BASE = "https://passport.bilibili.com/x/passport-login/web/qrcode/"
 _MESSAGES = {"pending": "请用哔哩哔哩 App 扫码", "scanned": "已扫码，请在手机上确认登录",
@@ -79,7 +80,10 @@ class BilibiliLogin:
                 if proxy:
                     self._http.proxies.update({"http": proxy, "https": proxy})
                 else:
-                    self._http.proxies.update(getproxies())
+                    from .engines.fast_http import should_bypass_proxy
+                    sys_proxies = getproxies()
+                    if not should_bypass_proxy(_BASE, str(sys_proxies.get("no") or "")):
+                        self._http.proxies.update({k: v for k, v in sys_proxies.items() if k != "no"})
             self._deadline = time.monotonic() + 180
             try:
                 data = self._request("generate")
@@ -152,7 +156,7 @@ class BilibiliLogin:
             for cookie in cookies:
                 jar.set_cookie(cookie)
             jar.save(ignore_discard=True, ignore_expires=True)
-            os.replace(temporary, self._cookie_path)
+            replace_with_retry(temporary, self._cookie_path)
             self._on_connected(self._cookie_path)
         except Exception:
             raise AppError(Codes.DISK_FAILED, "登录凭据保存失败，请重试", retryable=True) from None

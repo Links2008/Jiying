@@ -43,12 +43,20 @@ internal static class Program
         using var handler = new DelayedSubtitleHandler();
         engine.RequestTransport = new HttpClient(handler);
         engine.Port = 12345;
+        var offscreen = Environment.GetEnvironmentVariable("JIYING_OFFSCREEN") == "1";
+        if (offscreen)
+        {
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Top = window.Left = -15000;
+            window.ShowInTaskbar = window.ShowActivated = false;
+        }
         window.Show();
-        _ = SetCursorPos(5000, 5000);
+        if (!offscreen) _ = SetCursorPos(5000, 5000);
         _ = app.Dispatcher.InvokeAsync(async () =>
         {
             try
             {
+                await WindowShutdownRegression.Run();
                 if (Environment.GetEnvironmentVariable("JIYING_EVENT_CONNECTION_ONLY") == "1")
                 {
                     await EventConnectionRegression.Run(window);

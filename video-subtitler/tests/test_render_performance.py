@@ -65,6 +65,26 @@ def test_invalid_input_does_not_restart_on_cpu(monkeypatch, tmp_path):
     assert caught.value is error and len(calls) == 1
 
 
+def test_long_full_hd_h264_uses_one_burn_without_intermediate_video(monkeypatch, tmp_path):
+    burn = prepare_burn(monkeypatch, tmp_path)
+    traits = VideoTraits(width=1920, height=1080, codec="h264", pixel="yuv420p", fps=30.,
+                         space="bt709", range="tv", single_video=True, duration=1920.,
+                         audio_codecs=("aac",), time_base="1/90000")
+    monkeypatch.setattr(renderer, '_video_traits', lambda *_: traits)
+    commands = []
+    monkeypatch.setattr(renderer, '_run', lambda command, **kwargs: commands.append(command))
+
+    assert burn().exists()
+    [command] = commands
+    assert command[command.index('-c:v') + 1] == 'h264_nvenc'
+    assert command[command.index('-c:a') + 1] == 'copy'
+    assert command[command.index('-enc_time_base:v') + 1] == '1/90000'
+    assert command[command.index('-vf') + 1].startswith('subtitles=')
+    assert cuda_overlay.preferred(traits, 'on')
+    assert cuda_overlay.preferred(replace(traits, fps=60.), 'auto')
+    assert cuda_overlay.preferred(replace(traits, width=3840, height=2160), 'auto')
+
+
 def test_runtime_gpu_failure_tries_available_second_gpu(monkeypatch, tmp_path):
     burn = prepare_burn(monkeypatch, tmp_path)
     monkeypatch.setattr(renderer, 'has_encoder', lambda _, name: name == 'h264_qsv')

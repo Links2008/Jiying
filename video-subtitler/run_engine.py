@@ -23,9 +23,22 @@ if sys.stderr is None:
 if getattr(sys, "frozen", False):
     os.environ["HF_HUB_DISABLE_XET"] = "1"
 
-_DUMP = os.path.join(tempfile.gettempdir(), 'jiying', 'engine_frozen_dump.log')
+_DUMP_DIR = os.path.join(tempfile.gettempdir(), 'jiying')
+_DUMP = os.path.join(_DUMP_DIR, f'engine_frozen_dump_{os.getpid()}.log')
 try:
-    os.makedirs(os.path.dirname(_DUMP), exist_ok=True)
+    os.makedirs(_DUMP_DIR, exist_ok=True)
+    # 仅保留最近 5 份启动崩溃转储，避免长期异常启动占满临时盘。
+    _old_dumps = sorted(
+        (os.path.join(_DUMP_DIR, name) for name in os.listdir(_DUMP_DIR)
+         if name.startswith('engine_frozen_dump') and name.endswith('.log')),
+        key=lambda p: os.path.getmtime(p),
+        reverse=True,
+    )
+    for _stale in _old_dumps[4:]:
+        try:
+            os.remove(_stale)
+        except OSError:
+            pass
     _fh = open(_DUMP, 'w', encoding='utf-8', buffering=1)
     # 启动 20 秒后仍未完成则持续落栈（all_threads 抓全部线程）
     faulthandler.dump_traceback_later(20, repeat=True, file=_fh, all_threads=True)
@@ -36,7 +49,10 @@ from app.api.server import main
 
 if __name__ == '__main__':
     try:
-        if sys.argv[1:] == ["--restore-legacy-config"]:
+        if sys.argv[1:] == ["--check-components"]:
+            from app.component_check import check_components
+            check_components()
+        elif sys.argv[1:] == ["--restore-legacy-config"]:
             if os.name != "nt":
                 raise RuntimeError("凭据回退仅适用于 Windows")
             from app.api.local_session import exclusive_data_dir
@@ -56,4 +72,6 @@ if __name__ == '__main__':
                 traceback.print_exc(file=f)
         except Exception:
             pass
+        if sys.argv[1:] == ["--check-components"]:
+            sys.exit(1)
         raise

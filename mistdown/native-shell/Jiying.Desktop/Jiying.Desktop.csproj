@@ -10,14 +10,48 @@
     <AssemblyName>Jiying.Native</AssemblyName>
     <RootNamespace>Jiying.Desktop</RootNamespace>
     <ApplicationIcon>..\..\jiying.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
+    <PublishReadyToRun>false</PublishReadyToRun>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <!-- 桌面 UI 为纯简体中文，仅保留内置英文与 zh-Hans 卫星资源，剔除 12 种无用外语附属程序集 -->
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <!-- 关闭正式单文件不需要的调试器/热重载/指标遥测支持；保留异常堆栈与 COM/WinRT 互操作 -->
+    <DebuggerSupport>false</DebuggerSupport>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <EventSourceSupport>false</EventSourceSupport>
+    <MetricsSupport>false</MetricsSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <StackTraceSupport>true</StackTraceSupport>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- 仅对明确标记 IsTrimmable 的 BCL 与 WinRT 投影（如 23.7 MB 的 Windows.SDK.NET）启用部分裁剪，
+         同时将 WPF 核心、WebView2、CsWinRT、JSON 反射与本体全部锁定为根节点，确保 XAML 与 COM 100% 兼容 -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <_SuppressWpfTrimError>true</_SuppressWpfTrimError>
     <JiyingEngineDir Condition="'$(JiyingEngineDir)' == ''">..\..\dist\engine</JiyingEngineDir>
   </PropertyGroup>
+
+  <ItemGroup>
+    <TrimmerRootAssembly Include="Jiying.Native" />
+    <TrimmerRootAssembly Include="Jiying.Core" />
+    <TrimmerRootAssembly Include="PresentationFramework" />
+    <TrimmerRootAssembly Include="PresentationCore" />
+    <TrimmerRootAssembly Include="WindowsBase" />
+    <TrimmerRootAssembly Include="System.Xaml" />
+    <TrimmerRootAssembly Include="Microsoft.Web.WebView2.Core" />
+    <TrimmerRootAssembly Include="Microsoft.Web.WebView2.Wpf" />
+    <TrimmerRootAssembly Include="WinRT.Runtime" />
+    <TrimmerRootAssembly Include="Microsoft.CSharp" />
+    <TrimmerRootAssembly Include="System.Text.Json" />
+    <TrimmerRootAssembly Include="System.Net.Http.Json" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="UiRegression" />
@@ -28,6 +62,9 @@
       <Link>Assets\etch-bg.jpg</Link>
     </Resource>
     <Resource Include="Assets\grain.png" />
+    <Resource Include="..\..\..\video-subtitler\app\assets\subtitle-forest.jpg">
+      <Link>Assets\subtitle-forest.jpg</Link>
+    </Resource>
     <Resource Include="Assets\Fonts\*.ttf" />
     <Content Include="Assets\Fonts\*-OFL.txt" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Content Include="..\README.md">

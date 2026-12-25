@@ -103,17 +103,31 @@ def _compressed_cuda(source_dir):
 
 
 _src_bin = os.environ.get('JIYING_MEDIA_BIN') or os.path.join(SPECPATH, 'bin')
-if os.environ.get('JIYING_MEDIA_BIN'):
-    required_tools = ('ffmpeg.exe', 'ffprobe.exe', 'aria2c.exe', 'deno.exe')
+_preferred_js = os.environ.get('JIYING_JS_RUNTIME', '').strip().lower()
+if _preferred_js not in ("", "auto", "quickjs", "deno"):
+    raise RuntimeError("JIYING_JS_RUNTIME 仅支持 auto、quickjs 或 deno")
+_has_qjs = os.path.isfile(os.path.join(_src_bin, 'qjs.exe'))
+_use_deno = _preferred_js == 'deno' or (_preferred_js != 'quickjs' and not _has_qjs)
+if os.environ.get('JIYING_MEDIA_BIN') or _preferred_js in ('quickjs', 'deno') or _has_qjs:
+    required_tools = ['ffmpeg.exe', 'ffprobe.exe', 'aria2c.exe', 'deno.exe' if _use_deno else 'qjs.exe']
     missing = [name for name in required_tools if not os.path.isfile(os.path.join(_src_bin, name))]
+    if not _use_deno and not any(
+            os.path.isfile(os.path.join(_src_bin, name)) for name in ("QuickJS-ng-LICENSE.txt", "QuickJS-LICENSE.txt")):
+        missing.append("QuickJS-ng-LICENSE.txt 或 QuickJS-LICENSE.txt")
     if missing:
         raise RuntimeError('指定的媒体工具目录缺少：' + ', '.join(missing))
 if os.path.isdir(_src_bin):
+    # 仅收集所选运行时与其许可，兼容仍然只提供 Deno 的构建目录。
+    _skip_bin_names = ({'qjs.exe', 'quickjs-license.txt', 'quickjs-ng-license.txt'} if _use_deno
+                       else {'deno.exe', 'deno-license.md'})
     for _f in os.listdir(_src_bin):
+        if _f.lower() in _skip_bin_names:
+            continue
         _p = os.path.join(_src_bin, _f)
         if os.path.isfile(_p):
             _bin_datas.append((_p, 'bin'))
-    _cuda = os.path.join(SPECPATH, 'bin', 'cuda') if os.environ.get('JIYING_BUNDLE_CUDA') == '1' else os.path.join(_src_bin, 'cuda')
+    # 使用仓库中与引擎匹配的清单，避免外置媒体工具目录漏带 GPU 下载入口。
+    _cuda = os.path.join(SPECPATH, 'bin', 'cuda')
     if os.path.isdir(_cuda):
         # CTranslate2 4.8.2 使用纯 CUDA 卷积，不再依赖 cuDNN。
         if os.environ.get('JIYING_BUNDLE_CUDA') == '1':
@@ -130,37 +144,100 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=[(_fw_assets, os.path.join('faster_whisper', 'assets')),
-           (str(_version_file), 'app')] + _bin_datas
-    + copy_metadata('yt-dlp') + copy_metadata('yt-dlp-ejs') + collect_data_files('yt_dlp_ejs') + [
+           (str(_version_file), 'app'),
+           (str(_version_file.parent / 'assets' / 'subtitle-forest.jpg'), 'app/assets')] + _bin_datas
+    + copy_metadata('yt-dlp') + copy_metadata('yt-dlp-ejs') + collect_data_files('yt_dlp_ejs')
+    + copy_metadata('pypinyin') + collect_data_files('pypinyin') + [
         (os.path.join(SPECPATH, 'fonts', name), 'fonts')
         for name in ('NotoSansCJKsc-Regular.otf', 'NotoSansCJKsc-OFL.txt')
     ],
-    # uvicorn 运行期动态导入 loop/protocol 子模块，PyInstaller 静态分析扫不到
+    # uvicorn 运行期动态导入 loop/protocol 子模块，PyInstaller 静态分析扫不到；
+    # 控制面仅用 HTTP + SSE（server.py 显式 ws="none"），不再收集 WebSocket 协议栈。
     hiddenimports=[
         'uvicorn.logging', 'uvicorn.loops', 'uvicorn.loops.auto',
         'uvicorn.protocols', 'uvicorn.protocols.http', 'uvicorn.protocols.http.auto',
-        'uvicorn.protocols.http.h11_impl', 'uvicorn.protocols.websockets',
-        'uvicorn.protocols.websockets.auto', 'uvicorn.lifespan', 'uvicorn.lifespan.on',
+        'uvicorn.protocols.http.h11_impl', 'uvicorn.lifespan', 'uvicorn.lifespan.on',
         'anyio._backends._asyncio',
-        'yt_dlp_ejs', 'yt_dlp_ejs.yt.solver', 'curl_cffi',
+        'yt_dlp_ejs', 'yt_dlp_ejs.yt.solver', 'yt_dlp.extractor.youtube.jsc._builtin.quickjs', 'curl_cffi',
     ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    # Pillow 只用于生成 PNG 登录二维码，不需要 AVIF 编解码器。
-    excludes=['tkinter', 'matplotlib', 'pandas', 'IPython', 'pytest',
-              'PIL.AvifImagePlugin', 'PIL._avif', 'hf_xet', 'av'],
+    # Pillow 只用于 PNG 登录二维码与 FreeType 字幕宽度测量；排除未使用的 AVIF/WebP/CMS/Tk 插件、
+    # 非运行期测试/编译器/文档重包，以及已实测零运行期导入的 protobuf/flatbuffers/fsspec/httpx2。
+    # 注意：勿排除 wheel（防止 setuptools 别名冲突）和 websockets（yt-dlp 顶层依赖）。
+    excludes=[
+        # 排除开发机偶然装入的测试框架和模型仓库可选的 MCP 客户端。保留模型下载与本地推理。
+        'hypothesis', '_hypothesis_ftz_detector', '_hypothesis_globals', '_pytest',
+        'huggingface_hub.inference._mcp', 'mcp',
+        'tkinter', 'matplotlib', 'pandas', 'IPython', 'pytest',
+        'PIL.AvifImagePlugin', 'PIL._avif', 'PIL.WebPImagePlugin', 'PIL._webp',
+        'PIL.ImageCms', 'PIL._imagingcms', 'PIL.ImageTk', 'PIL._imagingtk',
+        'PIL._imagingmorph', 'PIL._imagingmath', 'PIL.ImageQt', 'PIL.ImageGrab', 'PIL.ImageShow',
+        'hf_xet', 'av', 'rich', 'pygments', 'jinja2', 'opentelemetry',
+        'jsonschema', 'jsonschema_specifications',
+        'google.protobuf', 'protobuf', 'flatbuffers', 'fsspec',
+        'httpx2', 'httpcore2', 'wsproto', 'uvicorn.protocols.websockets',
+        'numpy.f2py', 'numpy.distutils', 'numpy.testing', 'numpy.tests',
+        'lib2to3', 'ensurepip', 'venv', 'idlelib', 'turtle', 'turtledemo',
+        'pydoc_data', 'curses',
+    ],
     noarchive=False,
     optimize=0,
 )
+# FFmpeg 与 ffprobe 的共享库随工具放在 bin 中。分析器也会在引擎根目录收录同一来源的 DLL。
+_media_dlls = {
+    (Path(destination).name.casefold(), Path(source).resolve())
+    for destination, source, _ in a.binaries
+    if Path(destination).parent == Path('bin') and Path(destination).suffix.lower() == '.dll'
+}
+
+
+def _duplicate_media_dll(entry):
+    target = Path(entry[0])
+    return (bool(_media_dlls) and target.parent == Path('.') and target.suffix.lower() == '.dll'
+            and (target.name.casefold(), Path(entry[1]).resolve()) in _media_dlls)
+
+
+def _redundant_win7_ucrt(entry):
+    """Windows 10 (19041+) 与 Windows 11 系统原生内置 ucrtbase 与 api-ms-win-crt/core 转发 DLL；
+    省略 Win7 时代兼容垫片可减少 ~2 MB 与 40+ 个杂散文件，同时严格保留 vcruntime140/msvcp140 保障干净系统兼容。"""
+    name = os.path.basename(entry[0]).lower()
+    return (
+        name == 'ucrtbase.dll'
+        or name.startswith('api-ms-win-core-')
+        or name.startswith('api-ms-win-crt-')
+    )
+
+
+def _prune_runtime_data(entry):
+    """过滤冻结包内从未使用的词典与编译期头文件，保持运行期零功能损失。"""
+    dest = (entry[0] if len(entry) >= 3 else entry[1]).replace('\\', '/').lower()
+    # opencc 仅运行繁→简（t2s），保留 t2s.json / TSCharacters.txt / TSPhrases.txt 与许可文件，省去 ~1 MB 简→繁词典。
+    if dest.startswith('opencc/') or '/opencc/' in dest:
+        if '/dictionary/' in dest or '/config/' in dest:
+            base = os.path.basename(dest)
+            if base not in ('t2s.json', 'tscharacters.txt', 'tsphrases.txt'):
+                return True
+    # 剔除第三方库意外带入的静态头文件、类型存根与单元测试数据。
+    if dest.endswith(('.pyi', '.pxd', '.h', '.c', '.lib')):
+        return True
+    if '/tests/' in dest or dest.startswith('numpy/_core/include/') or dest.startswith('numpy/_core/lib/'):
+        return True
+    return False
+
+
 # CUDA 组件按需下载，基础包不重复收集。Python ONNX 绑定静态链接运行库，
 # 1.30.0 的独立 C API DLL 没有导入引用；真实 VAD 推理已验证可省略它。
 _omit_onnx_c_api = version('onnxruntime') == '1.30.0'
 a.binaries = [
     entry for entry in a.binaries
     if os.path.basename(entry[0]).lower() not in ('cublas64_12.dll', 'cublaslt64_12.dll')
+    and not _duplicate_media_dll(entry)
+    and not _redundant_win7_ucrt(entry)
     and not (_omit_onnx_c_api and entry[0].replace('\\', '/').lower() == 'onnxruntime/capi/onnxruntime.dll')
 ]
+a.datas = [entry for entry in a.datas if not _prune_runtime_data(entry)]
 _sqlite = os.environ.get('JIYING_SQLITE_DLL')
 if _sqlite:
     if not Path(_sqlite).is_file():

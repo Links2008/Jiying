@@ -1,5 +1,6 @@
 """Bilibili range routing regressions; no remote requests or user task data."""
 from contextlib import contextmanager
+from importlib import import_module
 from types import SimpleNamespace
 
 import pytest
@@ -7,7 +8,6 @@ import pytest
 from app.core.config import Config
 from app.core.errors import AppError, Codes
 from app.services import renderer
-from app.services.downloader import native_ranges
 from app.services.engines import ytdlp_engine
 from app.services.engines.base import DirectTarget, DownloadProgress
 from app.services.engines.platform_links import normalize_media_url
@@ -27,7 +27,8 @@ def prepare_engine(monkeypatch, tmp_path, native_error=None, partial=False, mux_
                 path.write_bytes(b"aria output")
             return files
 
-    def range_download(ydl, target, directory, on_progress=None, task_id=None, concurrency=16, stop_event=None):
+    def range_download(ydl, target, directory, on_progress=None, *, task_id=None, concurrency=16,
+                       stop_event=None, active_ydls=None):
         native_calls.append((target, directory, task_id, concurrency))
         output = directory / target.filename
         if native_error:
@@ -58,7 +59,7 @@ def prepare_engine(monkeypatch, tmp_path, native_error=None, partial=False, mux_
         resolved.append((url, resolution))
         return targets
 
-    monkeypatch.setattr(native_ranges, "download_ranges", range_download)
+    monkeypatch.setattr(import_module("app.services.downloader.native_ranges"), "download_ranges", range_download)
     monkeypatch.setattr(ytdlp_engine, "Aria2cBackend", Backend)
     monkeypatch.setattr(renderer, "mux_av", merge)
     engine = ytdlp_engine.YtDlpEngine(Config({"download": {"aria2c": {"enabled": True}}}))

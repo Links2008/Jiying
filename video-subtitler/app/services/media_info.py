@@ -75,7 +75,29 @@ class VideoTraits:
 
 STREAM_ENTRIES = ("format=duration:stream=index,codec_name,codec_type,pix_fmt,bits_per_raw_sample,width,height,"
                   "time_base,r_frame_rate,avg_frame_rate,color_space,color_range,color_transfer,color_primaries,"
-                  "sample_aspect_ratio,display_aspect_ratio,duration:stream_disposition=attached_pic:stream_side_data=rotation")
+                  "sample_aspect_ratio,display_aspect_ratio,duration:stream_disposition=attached_pic:"
+                  "stream_side_data=rotation:stream_tags=rotate")
+
+
+def _parse_rotation(stream: dict) -> int:
+    """解析 side_data 旋转角（兼容浮点字符串如 '-90.0'）及旧容器 stream_tags.rotate。"""
+    for side in stream.get("side_data_list", ()) or ():
+        if isinstance(side, dict) and "rotation" in side:
+            try:
+                value = float(side["rotation"])
+                if math.isfinite(value):
+                    return round(value) % 360
+            except (TypeError, ValueError):
+                continue
+    tags = stream.get("tags")
+    if isinstance(tags, dict) and "rotate" in tags:
+        try:
+            value = float(tags["rotate"])
+            if math.isfinite(value):
+                return round(value) % 360
+        except (TypeError, ValueError):
+            pass
+    return 0
 
 
 def traits_from_probe(info: dict) -> VideoTraits:
@@ -90,8 +112,7 @@ def traits_from_probe(info: dict) -> VideoTraits:
     sar = positive_ratio(stream.get("sample_aspect_ratio")) or 1.0
     if not aspect:
         aspect = width * sar / height if width and height else 16 / 9
-    rotation = next((int(side["rotation"]) % 360 for side in stream.get("side_data_list", ())
-                    if "rotation" in side), 0)
+    rotation = _parse_rotation(stream)
     if rotation in (90, 270):
         aspect = 1 / aspect
     duration = nonnegative(info.get("format", {}).get("duration")) or nonnegative(stream.get("duration"))
@@ -104,9 +125,13 @@ def traits_from_probe(info: dict) -> VideoTraits:
     single = len(videos) == 1
     cuda = ""
     if single and not rotation:
-        if codec == "hevc" and min(width, height) >= 2160 and pixel in {"yuv420p10le", "p010le"}:
+        if codec == "hevc" and min(width, height) >= 720 and pixel in {"yuv420p10le", "p010le"}:
             cuda = "p010le"
         elif codec == "av1" and pixel in {"yuv420p", "nv12"}:
+            cuda = "nv12"
+        elif codec in {"hevc", "vp9"} and min(width, height) >= 720 and pixel in {"yuv420p", "nv12"}:
+            cuda = "nv12"
+        elif codec == "h264" and min(width, height) >= 1080 and pixel in {"yuv420p", "nv12"}:
             cuda = "nv12"
     return VideoTraits(
         depth=_pixel_depth(stream), colors=colors, duration=duration, audio_codecs=audio,

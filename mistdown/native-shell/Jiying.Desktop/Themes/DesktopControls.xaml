@@ -9,6 +9,7 @@
         <SolidColorBrush x:Key="CardBrush" Color="#0DFFFFFF"/>
         <SolidColorBrush x:Key="InputBrush" Color="#73090C12"/>
         <SolidColorBrush x:Key="DialogBrush" Color="#FF20252E"/>
+        <SolidColorBrush x:Key="SubtitleEditorSurfaceBrush" Color="#FF20252E"/>
         <SolidColorBrush x:Key="TextBrush" Color="#EAEFF4"/>
         <SolidColorBrush x:Key="MutedBrush" Color="#818A94"/>
         <SolidColorBrush x:Key="SecondaryTextBrush" Color="#ABB2BA"/>
@@ -16,6 +17,8 @@
         <LinearGradientBrush x:Key="GlassGradient" StartPoint="0,0" EndPoint="0.342,0.94"><GradientStop Color="#13FFFFFF" Offset="0"/><GradientStop Color="#08FFFFFF" Offset="1"/></LinearGradientBrush>
         <SolidColorBrush x:Key="BorderBrush" Color="#17FFFFFF"/>
         <SolidColorBrush x:Key="BorderStrongBrush" Color="#2BFFFFFF"/>
+        <SolidColorBrush x:Key="ButtonHoverBrush" Color="#14FFFFFF"/>
+        <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#4261F1"/>
         <SolidColorBrush x:Key="AccentBrush" Color="#3050F0"/>
         <SolidColorBrush x:Key="PrimaryInkBrush" Color="White"/>
         <LinearGradientBrush x:Key="PrimaryGradient" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#5671F4"/><GradientStop Color="#3050F0" Offset="1"/></LinearGradientBrush>
@@ -48,6 +51,14 @@
         <Geometry x:Key="IconHome">M5 12l-2 0l9 -9l9 9l-2 0 M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7 M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6</Geometry>
         <Geometry x:Key="IconLanguage">M4 5h7 M9 3v2c0 4.418 -2.239 8 -5 8 M5 9c0 2.144 2.952 3.908 6.7 4 M13.5 21l3.5 -9l3.5 9 M14.5 18h5</Geometry>
 
+        <Style x:Key="ButtonKeyboardFocus" TargetType="Control">
+            <Setter Property="Template"><Setter.Value>
+                <ControlTemplate>
+                    <Border Margin="2" CornerRadius="8" BorderThickness="1"
+                            BorderBrush="{DynamicResource AccentBrush}" IsHitTestVisible="False"/>
+                </ControlTemplate>
+            </Setter.Value></Setter>
+        </Style>
         <Style TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Background" Value="#0CFFFFFF"/>
@@ -57,6 +68,7 @@
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FontFamily" Value="{DynamicResource AppFont}"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource ButtonKeyboardFocus}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -68,7 +80,7 @@
                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="#13FFFFFF"/><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/></Trigger>
                             <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.97" ScaleY="0.97"/></Setter.Value></Setter></Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.42"/></Trigger>
                         </ControlTemplate.Triggers>
@@ -88,16 +100,15 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="12" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+                                BorderThickness="1" CornerRadius="12" RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
                             <Grid>
-                                <Border x:Name="Feedback" Background="White" Opacity="0" CornerRadius="11" IsHitTestVisible="False"/>
-                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                <Border x:Name="Feedback" Background="Black" Opacity="0" CornerRadius="11" IsHitTestVisible="False"/>
+                                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Feedback" Property="Opacity" Value="0.06"/></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource TextBrush}"/><Setter TargetName="Chrome" Property="BorderThickness" Value="2"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PrimaryHoverBrush}"/></Trigger>
                             <Trigger Property="IsPressed" Value="True"><Setter TargetName="Feedback" Property="Background" Value="Black"/><Setter TargetName="Feedback" Property="Opacity" Value="0.12"/><Setter TargetName="Chrome" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.99" ScaleY="0.99"/></Setter.Value></Setter></Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.55"/></Trigger>
                         </ControlTemplate.Triggers>
@@ -149,7 +160,7 @@
                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <ControlTemplate.Triggers>
-                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChipChrome" Property="Background" Value="#13FFFFFF"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChipChrome" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Trigger>
                     <Trigger Property="IsPressed" Value="True"><Setter TargetName="ChipChrome" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.97" ScaleY="0.97"/></Setter.Value></Setter></Trigger>
                 </ControlTemplate.Triggers>
             </ControlTemplate></Setter.Value></Setter>
@@ -211,6 +222,7 @@
             <Setter Property="Height" Value="20"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="6,0"/>
+            <Setter Property="Margin" Value="5,0,0,0"/>
             <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -459,10 +471,11 @@
             <Setter Property="Margin" Value="0,0,0,14"/>
         </Style>
         <Style x:Key="DeleteChoice" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Margin" Value="0,0,8,0"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-                <Border x:Name="ChoiceSurface" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="13,12" MinHeight="72">
+                <Border x:Name="ChoiceSurface" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="14,14" MinHeight="80">
                     <ContentPresenter VerticalAlignment="Center"/>
                 </Border>
                 <ControlTemplate.Triggers>

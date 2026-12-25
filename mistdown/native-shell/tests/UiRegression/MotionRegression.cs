@@ -130,20 +130,22 @@ internal static class MotionRegression
         window.SetProbeBusy(false);
         await Task.Delay(450);
         check(window.ParseContent.VerticalAlignment == VerticalAlignment.Top, "Parsed results use the compact layout");
-        url.Clear();
+        check(window.ClearUrlButton.IsVisible, "网址有内容时显示清除按钮");
+        window.ClearUrlButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Task.Delay(450);
         window.UpdateLayout();
         check(window.ParseContent.VerticalAlignment == VerticalAlignment.Center &&
               Math.Abs(window.ParseHero.TranslatePoint(new Point(), window.ParseView).Y - initialTop) < 2,
               "Clearing a parsed URL restores the original centered layout");
         check(window.ParseHeading.Visibility == Visibility.Visible && window.ParseExamples.Visibility == Visibility.Visible &&
-              window.ProbePanel.Visibility == Visibility.Collapsed, "Clearing URL restores heading and examples and hides results");
+              window.ProbePanel.Visibility == Visibility.Collapsed && window.ClearUrlButton.Visibility == Visibility.Collapsed,
+              "清除按钮清空网址、关闭解析结果并恢复输入提示");
         using (var cancellation = new CancellationTokenSource())
         {
             url.Text = "https://example.com/pending";
             window.ProbeCancellation = cancellation;
             window.SetProbeBusy(true);
-            url.Clear();
+            window.ClearUrlButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             check(cancellation.IsCancellationRequested && window.ParseLoading.Visibility == Visibility.Collapsed,
                   "Clearing URL cancels pending parsing and removes the spinner");
             window.ProbeCancellation = null;
@@ -154,6 +156,8 @@ internal static class MotionRegression
         var fonts = window.FontNameBox;
         check(window.FontChoicesLoaded == false, "启动阶段不枚举和验证整套系统字体");
         window.FontNameBox_DropDownOpened(fonts, EventArgs.Empty);
+        // 字体数量和系统字体缓存因电脑而异，等到真实加载完成再校验实体字体列表。
+        check(await UiTiming.Until(() => window.FontChoicesLoaded, 10000), "系统字体异步加载完成");
         var tags = fonts.Items.OfType<ComboBoxItem>().Select(item => item.Tag?.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var installed = Fonts.SystemFontFamilies.Where(family => family.GetTypefaces().Any(face => face.TryGetGlyphTypeface(out _)))
             .Select(family => family.FamilyNames.TryGetValue(XmlLanguage.GetLanguage("en-us"), out var english) ? english : family.Source).ToArray();

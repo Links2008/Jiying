@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 import pytest
+import yaml
 
 from app.api import local_session
 from app.core import config
@@ -32,7 +33,7 @@ def test_transient_lock(tmp_path, monkeypatch, code, operation):
     else:
         target = tmp_path / "config.yaml"
         config._write_mapping(target, {"model": "tiny"})
-        assert config.yaml.safe_load(target.read_text()) == {"model": "tiny"}
+        assert yaml.safe_load(target.read_text(encoding="utf-8")) == {"model": "tiny"}
     assert len(calls) == 2
 
 
@@ -90,7 +91,7 @@ def test_replace_recovers_after_reader_releases_target(tmp_path, monkeypatch):
         assert ready.wait(2)
         config._write_mapping(target, {"model": "tiny"})
         assert failed.is_set()
-        assert config.yaml.safe_load(target.read_text()) == {"model": "tiny"}
+        assert yaml.safe_load(target.read_text(encoding="utf-8")) == {"model": "tiny"}
     finally:
         failed.set()
         thread.join()

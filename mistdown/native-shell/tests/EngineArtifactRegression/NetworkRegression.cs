@@ -110,7 +110,7 @@ internal static class NetworkRegression
         await File.WriteAllTextAsync(enginePath, "仅用来满足文件存在检查，不启动进程");
         try
         {
-            foreach (var action in new[] { "stable", "disconnect", "reconnect" })
+            foreach (var action in new[] { "stable", "disconnect", "reconnect", "dispose" })
             {
                 using var server = new StatusServer(JsonSerializer.Serialize(new { engine_root = directory }), pauseBody: true);
                 using var next = new StatusServer("[]");
@@ -118,11 +118,19 @@ internal static class NetworkRegression
                 SetPort(client, server.Port);
                 var probing = client.EnsureConnectedAsync(false, CancellationToken.None);
                 await server.Paused.Task.WaitAsync(TimeSpan.FromSeconds(3));
-                if (action != "stable") client.Disconnect();
+                Task<bool>? queued = null;
+                if (action == "dispose")
+                {
+                    queued = client.EnsureConnectedAsync(false, CancellationToken.None);
+                    client.Dispose();
+                }
+                else if (action != "stable") client.Disconnect();
                 if (action == "reconnect") SetPort(client, next.Port);
                 server.Release.TrySetResult();
                 var connected = await probing.WaitAsync(TimeSpan.FromSeconds(3));
                 if (connected != (action == "stable")) failures.Add("在途端口探测未正确识别连接版本：" + action);
+                if (queued is not null && await queued.WaitAsync(TimeSpan.FromSeconds(3)))
+                    failures.Add("释放客户端后，排队的探测仍然建立了连接");
                 int? expectedPort = action switch { "stable" => server.Port, "reconnect" => next.Port, _ => null };
                 if (client.Port != expectedPort) failures.Add("旧端口探测覆盖了后续连接状态：" + action);
             }

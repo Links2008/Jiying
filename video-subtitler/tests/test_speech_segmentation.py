@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.core.config import Config
+from app.services.speech_text import join_short_dialogue_tails
 from app.services.transcriber import CloudAsrTranscriber, FasterWhisperTranscriber, Segment
 from app.services.subtitler import parse_srt, save_srt
 
@@ -46,6 +47,48 @@ def test_english_sentences_keep_abbreviations_decimals_and_quotes():
     assert [cue.text for cue in cues] == ['Dr. Li paid 3.14 dollars.', '"Then he left."']
     assert cues[0].end == pytest.approx(1.5)
     assert cues[1].start == pytest.approx(1.5)
+
+
+@pytest.mark.parametrize("tokens, separator, step", [
+    (["我们", "正在", "测试", "这个", "新版本", "主要是", "为了", "让", "中文字幕", "和",
+      "英文字幕", "的大小", "更", "协调", "一些。"], "", .25),
+    ("I just wanted to show you what this is going to look like.".split(), " ", .5),
+])
+def test_sentence_finishes_at_its_last_word_past_the_soft_limit(tokens, separator, step):
+    text = separator.join(tokens)
+    spoken = [word(token, i * step, (i + 1) * step - .0625) for i, token in enumerate(tokens)]
+    cues = decode(text, spoken)
+    assert cues == [Segment(0, spoken[-1].end, text)]
+
+
+def test_very_long_clause_break_uses_a_real_word_end():
+    first = "先把这部分的完整标题和说明都交给我检查一遍，"
+    rest = "后续我们会继续把详细参数和实际运行情况整理成清楚可读的更新记录并发给对应的负责人。"
+    text = first + rest
+    words = [word(token, i / 8, i / 8 + .11) for i, token in enumerate(text)]
+    cues = decode(text, words, end=12)
+    assert cues[0] == Segment(0, words[len(first) - 1].end, first)
+    assert "".join(cue.text for cue in cues) == text
+
+
+def test_long_phrase_break_keeps_preposition_and_noun_together():
+    text = "We took our time and described everything carefully from the point of view of people using it for the first time."
+    words = [word(token, i * .25, i * .25 + .2) for i, token in enumerate(text.split())]
+    cues = decode(text, words)
+    assert cues[0].text.endswith("everything carefully")
+    assert cues[1].text.startswith("from the point of view")
+    assert cues[0].end == words[7].end and cues[1].start == words[8].start
+    assert " ".join(cue.text for cue in cues) == text
+
+
+def test_tail_join_keeps_short_replies_and_audible_pauses_separate():
+    cues = [Segment(0, 2, "关于这个功能我们还需要再讨论"),
+            Segment(2.1, 2.4, "一下。"), Segment(2.5, 2.7, "好。"),
+            Segment(3, 4, "这一部分的问题我已经看过"),
+            Segment(4.7, 5, "一些。"), Segment(5.2, 6.4, "The other details need a closer look"),
+            Segment(6.5, 6.8, "Yes.")]
+    assert join_short_dialogue_tails(cues) == [
+        Segment(0, 2.4, "关于这个功能我们还需要再讨论一下。"), *cues[2:]]
 
 
 def test_long_unpunctuated_speech_uses_real_word_boundaries():
@@ -190,3 +233,30 @@ def test_pipeline_cache_subtitles_and_translation_keep_dialogue_times(monkeypatc
     translated = runner._stage_translate(task, transcript, ['en'])['en']
     assert parse_srt(translated.read_text(encoding='utf-8-sig')) == [
         Segment(.1, .6, 'Hello.'), Segment(1, 1.5, 'Goodbye.')]
+
+
+def test_new_task_sends_a_complete_phrase_to_translation(monkeypatch, tmp_path):
+    from app.models.db import Store
+    from app.pipeline.runner import PipelineRunner
+    from app.services.transcriber import Transcript
+
+    runner = PipelineRunner(Config({}), Store(tmp_path / "tasks.db"))
+    runner._data = tmp_path / "isolated"
+    runner._transcriber = FasterWhisperTranscriber(Config({}))
+    sentence = "我们需要先看完这个片段再来解释原因。"
+    monkeypatch.setattr("app.pipeline.speech.transcribe_long_audio", lambda *a, **kw: Transcript("zh", [
+        Segment(.2, 4.0, "我们需要先看完这个片段再来解释"), Segment(4.06, 4.4, "原因。")]))
+    task = runner.create_task("https://example.test/dialogue", "best", ["en"], "softmux")
+    transcript, source = runner._stage_transcribe(task, tmp_path / "video.mp4", tmp_path / "audio.wav")
+    assert parse_srt(source.read_text(encoding="utf-8-sig")) == [Segment(.2, 4.4, sentence)]
+    requests = []
+
+    def translate(texts, *_args, **_kwargs):
+        requests.append(texts)
+        return ["Watch this clip first, then explain why."]
+
+    monkeypatch.setattr("app.pipeline.translation.build_translator", lambda *_: SimpleNamespace(translate=translate))
+    translated = runner._stage_translate(task, transcript, ["en"])["en"]
+    assert requests == [[sentence]]
+    assert parse_srt(translated.read_text(encoding="utf-8-sig")) == [
+        Segment(.2, 4.4, "Watch this clip first, then explain why.")]

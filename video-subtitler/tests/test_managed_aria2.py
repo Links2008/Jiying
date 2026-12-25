@@ -17,8 +17,12 @@ def test_bundled_aria2_is_started_once_with_runtime_secret(tmp_path, monkeypatch
     class Process:
         def poll(self):
             return None
+    captured_conf = []
     def launch(args, **kwargs):
         state.append(args)
+        conf_arg = next((arg.split("=", 1)[1] for arg in args if arg.startswith("--conf-path=")), "")
+        if conf_arg:
+            captured_conf.append((conf_arg, aria2c.Path(conf_arg).read_text(encoding="utf-8")))
         return Process()
     monkeypatch.setattr(aria2c.subprocess, "Popen", launch)
     monkeypatch.setattr(aria2c.Aria2cRpcClient, "get_version", lambda self: {"version": "isolated"})
@@ -26,10 +30,13 @@ def test_bundled_aria2_is_started_once_with_runtime_secret(tmp_path, monkeypatch
     with ThreadPoolExecutor(max_workers=4) as workers:
         list(workers.map(start, [config] * 4))
     assert len(state) == 1
-    secret = next(arg.split("=", 1)[1] for arg in state[0] if arg.startswith("--rpc-secret="))
+    assert not any(arg.startswith("--rpc-secret=") for arg in state[0])
+    assert len(captured_conf) == 1
+    conf_path, conf_text = captured_conf[0]
+    secret = next(line.split("=", 1)[1].strip() for line in conf_text.splitlines() if line.startswith("rpc-secret="))
+    assert not aria2c.Path(conf_path).exists()
     client = aria2c.Aria2cBackend(config)._client
     assert client._secret == secret and len(secret) == 64
-    assert "--no-conf=true" in state[0]
     assert "--rpc-listen-all=false" in state[0]
     assert client._url.startswith("http://127.0.0.1:")
     assert client._url != "http://127.0.0.1:6800/jsonrpc"

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 
 namespace Jiying.Desktop;
@@ -76,88 +75,20 @@ public partial class PlatformConnectionWindow
             || uri.Host.Equals("p-pc-weboff.byteimg.com", StringComparison.OrdinalIgnoreCase);
     }
 
-    private async Task InitializeDouyinAsync(CoreWebView2 core)
-    {
-        _douyinStyleId = await core.AddScriptToExecuteOnDocumentCreatedAsync(DouyinQrStyleScript);
-        if (_closed) return;
-        core.NavigationCompleted += (_, e) =>
-        {
-            if (_closed) return;
-            ReloadButton.IsEnabled = true;
-            UseVideoButton.IsEnabled = _selectingVideo && e.IsSuccess;
-            if (!e.IsSuccess) ConnectionStatus.Text = "网页未能加载，请检查网络后刷新。";
-        };
-        ConnectionStatus.Text = "正在加载二维码…";
-        core.Navigate("https://www.douyin.com/");
-        while (!_closed && !_selectingVideo)
-        {
-            try
-            {
-                if (!_saveFailed)
-                {
-                    using var json = JsonDocument.Parse(await core.ExecuteScriptAsync(DouyinQrStyleScript + "\n" + DouyinLoginStateScript));
-                    if (_closed) return;
-                    var state = json.RootElement;
-                    if (state.ValueKind == JsonValueKind.Object)
-                    {
-                        RecoverQrLoad(core, state);
-                        if (state.GetProperty("authenticated").GetBoolean())
-                        {
-                            if (await TrySaveDouyinLoginAsync(true, await ReadSessionCookiesAsync()))
-                            { if (!_closed) DialogResult = true; return; }
-                        }
-                        else if (state.GetProperty("verification").GetBoolean())
-                            ConnectionStatus.Text = "请先完成官网安全验证，完成后将自动显示二维码。";
-                        else if (state.GetProperty("qrReady").GetBoolean())
-                        {
-                            var status = state.GetProperty("qrStatus").GetString();
-                            ConnectionStatus.Text = string.IsNullOrWhiteSpace(status) ? "等待扫码，手机确认后会自动继续。" : status;
-                        }
-                    }
-                }
-            }
-            catch (Exception) { if (_closed) return; }
-            await Task.Delay(200);
-        }
-    }
     private string? _douyinStyleId;
 
-    internal async Task<bool> TrySaveDouyinLoginAsync(bool authenticated, IReadOnlyList<WebsiteCookie> cookies)
-    {
-        if (_closed || _savingSession || _sessionSaved || !authenticated || !cookies.Any(c =>
-            c.Name is "sessionid" or "sessionid_ss" && !string.IsNullOrWhiteSpace(c.Value)
-            && (c.Domain.TrimStart('.').Equals("douyin.com", StringComparison.OrdinalIgnoreCase)
-                || c.Domain.EndsWith(".douyin.com", StringComparison.OrdinalIgnoreCase))
-            && (c.Expires == 0 || c.Expires > DateTimeOffset.UtcNow.ToUnixTimeSeconds()))) return false;
-        _savingSession = true;
-        ConnectionStatus.Text = "登录成功，正在连接…";
-        try
-        {
-            await _save(cookies);
-            if (_closed) return false;
-            _sessionSaved = true;
-            var shortVideo = Uri.TryCreate(_originalUrl, UriKind.Absolute, out var uri)
-                && uri.Host.Equals("v.douyin.com", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.Length > 1;
-            if (shortVideo || SelectedVideoUrl("douyin", _originalUrl, "").Length > 0)
-            { VideoUrl = _originalUrl; return true; }
-            ShowDouyinVideoPicker();
-            return false;
-        }
-        catch (Exception)
-        {
-            if (!_closed) { _saveFailed = true; ReloadButton.Content = "重试连接"; ConnectionStatus.Text = "扫码已完成，但连接保存失败，请重试连接。"; }
-            return false;
-        }
-        finally { _savingSession = false; }
-    }
+    internal Task<bool> TrySaveDouyinLoginAsync(bool authenticated, IReadOnlyList<WebsiteCookie> cookies) =>
+        TrySavePlatformLoginAsync(authenticated, cookies);
 
     private void ShowDouyinVideoPicker()
     {
         _selectingVideo = true;
-        MinWidth = 720; MinHeight = 540; Width = 1040; Height = 760; ResizeMode = System.Windows.ResizeMode.CanResize;
+        var area = MainWindow.GetMonitorWorkArea(Owner);
+        Width = Math.Min(1040, Math.Max(640, area.Width - 24));
+        Height = Math.Min(760, Math.Max(460, area.Height - 24));
+        MinWidth = Math.Min(720, Width); MinHeight = Math.Min(540, Height); ResizeMode = System.Windows.ResizeMode.CanResize;
         ConnectionTitle.Text = "选择抖音视频";
         Title = ConnectionTitle.Text + " · 即影";
-        var area = System.Windows.SystemParameters.WorkArea;
         Left = Math.Clamp(Owner.Left + (Owner.ActualWidth - Width) / 2, area.Left, Math.Max(area.Left, area.Right - Width));
         Top = Math.Clamp(Owner.Top + (Owner.ActualHeight - Height) / 2, area.Top, Math.Max(area.Top, area.Bottom - Height));
         ConnectionInstructions.Text = "已连接账号。在官网打开要下载的视频，点击“使用此视频”。";

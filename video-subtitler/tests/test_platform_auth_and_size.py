@@ -1,4 +1,5 @@
 """Optional login and selected-stream size regressions; entirely offline."""
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -22,7 +23,12 @@ def fake_engine(monkeypatch, tmp_path, formats, cookie_error=False, remote_error
         @property
         def cookiejar(self):
             if cookie_error and (self.options.get("cookiesfrombrowser") or self.options.get("cookiefile")):
-                raise DownloadError("Failed to decrypt browser cookies with DPAPI")
+                if not callable(cookie_error):
+                    raise DownloadError("Failed to decrypt browser cookies with DPAPI")
+                try:
+                    cookie_error(self.options)
+                except OSError as exc:
+                    raise DownloadError("浏览器登录资料读取失败") from exc
             return SimpleNamespace(get_cookies_for_url=lambda _: [])
 
         def __enter__(self):
@@ -36,14 +42,22 @@ def fake_engine(monkeypatch, tmp_path, formats, cookie_error=False, remote_error
 
         def extract_info(self, url, download):
             extracted.append((download, bool(self.options.get("cookiesfrombrowser") or self.options.get("cookiefile"))))
-            if remote_error:
-                raise DownloadError(remote_error)
+            reason = remote_error(self.options) if callable(remote_error) else remote_error
+            if reason:
+                raise DownloadError(reason)
             info = {"id": "offline", "title": "offline", "duration": 60, "formats": list(formats)}
-            if download:
-                media = tmp_path / "offline.mp4"
-                media.write_bytes(b"offline-media")
-                info["requested_downloads"] = [{"filepath": str(media)}]
-            return info
+            return self._write_download(info) if download else info
+
+        def process_ie_result(self, ie_result, download=True, extra_info=None):
+            assert download and ie_result["id"] == "offline"
+            extracted.append(("resolved", bool(self.options.get("cookiesfrombrowser") or self.options.get("cookiefile"))))
+            return self._write_download(ie_result)
+
+        @staticmethod
+        def _write_download(info):
+            media = tmp_path / "offline.mp4"
+            media.write_bytes(b"offline-media")
+            return {**info, "requested_downloads": [{"filepath": str(media)}]}
 
     monkeypatch.setattr(ytdlp_engine, "_import_ytdlp", lambda: SimpleNamespace(
         YoutubeDL=YoutubeDL, utils=SimpleNamespace(DownloadError=DownloadError)))
@@ -61,6 +75,187 @@ def video(**kwargs):
 def audio(format_id="audio", **kwargs):
     return {"format_id": format_id, "vcodec": "none", "acodec": "aac", "ext": "m4a",
             "protocol": "https", "url": "https://offline.test/audio", **kwargs}
+
+
+@pytest.mark.parametrize("reason,expected", [
+    ("", [(False, False)]),
+    ("Sign in to confirm your age", [(False, False), (False, True)]),
+    ("connection timed out", [(False, False)]),
+    ("invalid cookie syntax in response header", [(False, False)]),
+])
+@pytest.mark.parametrize("browser", ["edge", "chrome", "firefox"])
+def test_youtube_saved_source_only_after_auth(monkeypatch, tmp_path, reason, expected, browser):
+    opened, calls = fake_engine(monkeypatch, tmp_path, [video(), audio()],
+                                remote_error=lambda opts: "" if opts.get("cookiesfrombrowser") else reason)
+    engine = ytdlp_engine.YtDlpEngine(Config({"cookies_from_browser": "chrome",
+                                               "youtube_cookies_from_browser": browser}))
+    if reason in ("connection timed out", "invalid cookie syntax in response header"):
+        with pytest.raises(AppError):
+            engine.probe("https://youtu.be/sample")
+    else:
+        assert engine.probe("https://youtu.be/sample").formats
+    assert calls == expected
+    assert "cookiesfrombrowser" not in opened[0]
+    if len(calls) == 2:
+        assert opened[-1]["cookiesfrombrowser"][0] == browser
+
+
+@pytest.mark.parametrize("bad_cookie,expected", [(True, "无法读取"), (False, "仍要求账号验证")])
+def test_youtube_retry_reason(monkeypatch, tmp_path, bad_cookie, expected):
+    opened, calls = fake_engine(monkeypatch, tmp_path, [], cookie_error=bad_cookie, remote_error="Sign in to confirm your age")
+    engine = ytdlp_engine.YtDlpEngine(Config({"youtube_cookies_from_browser": "firefox"}))
+    with pytest.raises(AppError, match=expected):
+        engine.probe("https://www.youtube.com/watch?v=test")
+    assert len(opened) == 2 and len(calls) == (1 if bad_cookie else 2)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="独立 Edge 登录资料仅用于 Windows")
+@pytest.mark.parametrize("appears_after_retry", [True, False])
+def test_youtube_dedicated_edge_does_not_fall_back_when_database_is_missing(monkeypatch, tmp_path, appears_after_retry):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    profile = tmp_path / "VideoSubtitler" / "youtube-edge-profile" / "Default"
+    profile.parent.mkdir(parents=True)
+    database = profile / "Network" / "Cookies"
+    attempts = []
+    delays = []
+
+    def load_cookiejar(options):
+        attempts.append(options["cookiesfrombrowser"])
+        if not database.is_file():
+            raise FileNotFoundError("模拟专用资料文件暂缺")
+
+    def retry(delay):
+        delays.append(delay)
+        if appears_after_retry:
+            database.parent.mkdir(parents=True, exist_ok=True)
+            database.touch()
+
+    monkeypatch.setattr(ytdlp_engine.time, "sleep", retry)
+    _, extracted = fake_engine(monkeypatch, tmp_path, [video(), audio()], cookie_error=load_cookiejar,
+                               remote_error=lambda opts: "" if opts.get("cookiesfrombrowser") else "Login required")
+    engine = ytdlp_engine.YtDlpEngine(Config({"youtube_cookies_from_browser": "edge"}))
+    if appears_after_retry:
+        assert engine.probe("https://youtu.be/sample").formats
+        assert delays == [0.25] and extracted == [(False, False), (False, True)]
+    else:
+        with pytest.raises(AppError, match="即影的 Edge 登录资料还未就绪") as error:
+            engine.probe("https://youtu.be/sample")
+        assert "在浏览器验证" in error.value.suggestion
+        assert delays == [0.25, 0.75] and extracted == [(False, False)]
+    assert attempts == [("edge", str(profile), None, None)] * (2 if appears_after_retry else 3)
+
+
+def test_browser_copy_error_checks_context_even_when_a_separate_cause_exists():
+    sharing = PermissionError("模拟文件共享冲突")
+    sharing.winerror = 32
+    wrapped = RuntimeError("包装层")
+    wrapped.__cause__ = ValueError("中间错误")
+    wrapped.__context__ = sharing
+    sharing.__context__ = wrapped
+    assert ytdlp_engine._browser_login_copy_failed(wrapped)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="独立 Edge 登录资料仅用于 Windows")
+def test_youtube_dedicated_edge_rejected_session_points_back_to_its_window(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    profile = tmp_path / "VideoSubtitler" / "youtube-edge-profile" / "Default" / "Network"
+    profile.mkdir(parents=True)
+    (profile / "Cookies").touch()
+    _, extracted = fake_engine(monkeypatch, tmp_path, [], remote_error="Sign in to confirm your age")
+    engine = ytdlp_engine.YtDlpEngine(Config({"youtube_cookies_from_browser": "edge"}))
+    with pytest.raises(AppError, match="仍要求账号验证") as error:
+        engine.probe("https://youtu.be/sample")
+    assert "在即影打开的 Edge 窗口" in error.value.suggestion
+    assert extracted == [(False, False), (False, True)]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="需要 Windows 文件共享模式")
+@pytest.mark.parametrize("release_on_error", [True, False])
+@pytest.mark.parametrize("dedicated", [False, True])
+def test_youtube_edge_cookie_file_sharing(monkeypatch, tmp_path, release_on_error, dedicated):
+    import ctypes
+    import sqlite3
+    from contextlib import closing
+    from ctypes import wintypes
+
+    from yt_dlp import YoutubeDL, cookies
+    from yt_dlp.utils import DownloadError
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    browser_root = (tmp_path / "VideoSubtitler" / "youtube-edge-profile" if dedicated
+                    else tmp_path / "Microsoft" / "Edge" / "User Data")
+    database = browser_root / "Default" / "Network" / "Cookies"
+    database.parent.mkdir(parents=True)
+    with closing(sqlite3.connect(database)) as connection:
+        connection.executescript("""
+            CREATE TABLE meta (key TEXT, value TEXT);
+            INSERT INTO meta VALUES ('version', '24');
+            CREATE TABLE cookies (host_key TEXT, name TEXT, value TEXT, encrypted_value BLOB,
+                                  path TEXT, expires_utc INTEGER, is_secure INTEGER);
+            INSERT INTO cookies VALUES ('www.youtube.com', 'fixture', 'offline', X'', '/', 0, 1);
+        """)
+    monkeypatch.setattr(cookies, "_get_windows_v10_key", lambda *_: None)
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                   wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel.CreateFileW(str(database), 0x80000000, 0, None, 3, 0x80, None)
+    assert handle != ctypes.c_void_p(-1).value
+    copy_database = cookies._open_database_copy
+    attempts = []
+
+    def copy_after_lock(path, destination):
+        nonlocal handle
+        assert path == str(database)
+        attempts.append(path)
+        try:
+            return copy_database(path, destination)
+        except PermissionError:
+            if release_on_error and handle is not None:
+                assert kernel.CloseHandle(handle)
+                handle = None
+            raise
+
+    requests = []
+
+    def extract(ydl, url, download=False):
+        authenticated = bool(ydl.params.get("cookiesfrombrowser"))
+        requests.append(authenticated)
+        if not authenticated:
+            raise DownloadError("Sign in to confirm you are not a bot")
+        assert ydl.cookiejar.get_cookies_for_url(url)[0].value == "offline"
+        return {"id": "offline", "title": "offline", "duration": 60, "formats": [video(), audio()]}
+
+    try:
+        monkeypatch.setattr(cookies, "_open_database_copy", copy_after_lock)
+        monkeypatch.setattr(YoutubeDL, "extract_info", extract)
+        monkeypatch.setattr(ytdlp_engine.YtDlpEngine, "_head_direct_file", lambda *_: None)
+        engine = ytdlp_engine.YtDlpEngine(Config({"youtube_cookies_from_browser": "edge"}))
+        url = "https://www.youtube.com/watch?v=offline"
+        if release_on_error:
+            assert engine.probe(url).formats
+            assert len(attempts) == 2 and requests == [False, True]
+        else:
+            with pytest.raises(AppError, match="Edge 的登录状态文件暂时无法读取") as error:
+                engine.probe(url)
+            assert error.value.code == Codes.AUTH_NEED_COOKIES
+            assert ("退出即影打开的 Edge 窗口" if dedicated else "退出 Edge") in error.value.suggestion
+            assert len(attempts) == 3 and requests == [False]
+    finally:
+        if handle is not None:
+            kernel.CloseHandle(handle)
+
+
+def test_youtube_download_uses_scoped_choice_once_before_transfer(monkeypatch, tmp_path):
+    from app.services import renderer
+    _, calls = fake_engine(monkeypatch, tmp_path, [video(), audio()],
+                           remote_error=lambda opts: "" if opts.get("cookiesfrombrowser") else "Login required")
+    monkeypatch.setattr(renderer, "validate_download", lambda cfg, path, *_: path)
+    engine = ytdlp_engine.YtDlpEngine(Config({"youtube_cookies_from_browser": "firefox"}))
+    assert engine.download("https://youtu.be/sample", "video", tmp_path)[0].read_bytes() == b"offline-media"
+    assert calls == [(False, False), (False, True), ("resolved", True)]
 
 
 def test_youtube_auth_error_never_advises_bilibili(monkeypatch, tmp_path):

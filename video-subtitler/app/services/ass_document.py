@@ -28,7 +28,7 @@ def parse_ass(text: str) -> list[AssEvent]:
     styles = set()
     events = []
     layout = []
-    for line in text.lstrip("\ufeff").splitlines():
+    for line in re.split(r"\r?\n", text.lstrip("\ufeff")):
         line = line.strip()
         if line.startswith("[") and line.endswith("]"):
             section = line.casefold()

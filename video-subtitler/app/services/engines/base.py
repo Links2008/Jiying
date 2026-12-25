@@ -24,6 +24,7 @@ class FormatInfo:
     protocol: str = "https"
     dynamic_range: str = ""
     size_is_estimate: bool = False  # filesize > 0 时标记是否含估算流体积
+    width: int = 0
 
     @property
     def protocol_class(self) -> str:
@@ -43,6 +44,8 @@ class ProbeResult:
     formats: list[FormatInfo] = field(default_factory=list)
     quality_notice: str = ""
     auth_status: str = "none"  # none / loaded（已读取 SESSDATA）/ unknown
+    uploader: str = ""       # 来源副本水印使用公开的上传者名称
+    subtitle_context: str = ""  # 页面发布者、简介与章节，供字幕阶段参考
 
     def best_format(self) -> FormatInfo | None:
         return self.formats[0] if self.formats else None
@@ -58,6 +61,7 @@ class DirectTarget:
     kind: str = "merged"     # merged | video | audio（拆流下载时使用）
     duration: float = 0.0    # 来源声明的完整时长，直链完成后用于校验
     filesize: int = 0        # 聚合双流进度的权重；未知时由下载器保守估算。
+    backup_urls: tuple[str, ...] = ()  # 同内容备用高速 CDN 镜像，用于多镜像调度与故障瞬切
 
 
 @dataclass

@@ -1,4 +1,5 @@
 """多语重生成、占用时序和工作目录回收必须保留实际选择与共享文件。"""
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -9,7 +10,7 @@ from app.core.errors import AppError
 from app.models.db import Store
 from app.pipeline import rendering
 from app.pipeline import runner as pipeline
-from app.services.subtitler import read_srt, save_srt
+from app.services.subtitler import read_srt, save_srt, to_srt
 from app.services.transcriber import Segment
 
 
@@ -60,6 +61,43 @@ def test_selected_source_keeps_chinese_above_it(ready, monkeypatch):
     monkeypatch.setattr(rendering, 'burn', burn)
     ready.runner.rerender_subtitles(ready.tid, 'en')
     assert used == ['中文译文\nOriginal speech']
+
+
+@pytest.mark.parametrize('saved_bilingual', [False, True])
+def test_rerender_reuses_saved_subtitles_and_keeps_source_regardless_of_cleanup_preference(
+    ready, monkeypatch, saved_bilingual,
+):
+    ready.runner._cfg.set("paths.keep_source_video", False)
+    artifacts = ready.store.list_artifacts(ready.tid)
+    source = ready.work / "source.mp4"
+    saved = {Path(a["path"]): read_srt(Path(a["path"])) for a in artifacts if a["kind"] == "subtitle"}
+    expected = "修正した日本語\nOriginal speech"
+    if saved_bilingual:
+        path = ready.work / "reviewed.zh+en.srt"
+        path.write_text(to_srt([Segment(0, 1, "人工校对后\nApproved bilingual text")]), encoding="utf-8")
+        ready.store.add_artifact(ready.tid, "bilingual", str(path), lang="zh+en")
+        chosen = next(a for a in ready.store.list_artifacts(ready.tid) if a["kind"] == "bilingual")
+        expected = "人工校对后\nApproved bilingual text"
+    else:
+        chosen = next(a for a in artifacts if a["lang"] == "ja")
+
+    def unexpectedly_repeated(*args, **kwargs):
+        pytest.fail("已有校对字幕时不应下载、识别或调用翻译")
+
+    for stage in ("_stage_download", "_stage_extract", "_stage_transcribe", "_stage_translate"):
+        monkeypatch.setattr(ready.runner, stage, unexpectedly_repeated)
+
+    def burn(config, video, subtitle, output, **kwargs):
+        assert video == source and [cue.text for cue in read_srt(subtitle)] == [expected]
+        output.write_bytes(b"new video")
+
+    monkeypatch.setattr(rendering, "burn", burn)
+    output, = ready.runner.rerender_subtitles(ready.tid, artifact_id=chosen["id"])
+    assert output.read_bytes() == b"new video"
+    assert source.read_bytes() == b"isolated source"
+    assert all(read_srt(path) == cues for path, cues in saved.items())
+    if saved_bilingual:
+        assert read_srt(Path(chosen["path"]))[0].text == expected
 
 
 def test_rerender_rechecks_artifacts_after_claim(ready, monkeypatch):

@@ -23,6 +23,8 @@ public partial class MainWindow
     };
 
     private readonly SemaphoreSlim _configSaveLock = new(1, 1);
+    private long _configSaveGeneration;
+    private readonly LatestOperationSlot _concurrencySaveSlot = new();
     private EngineConfig _config = new();
     private Task<string>? _ocrLanguageHint;
     private bool _loadingControls = true;
@@ -31,32 +33,33 @@ public partial class MainWindow
     private async Task<bool> LoadConfigAsync(CancellationToken token = default)
     {
         if (!token.CanBeCanceled) token = _windowToken;
+        var acquired = false;
         try
         {
+            // 与保存共用同一串行锁，防止重连拉取旧配置与用户保存交错回滚新设置。
+            await _configSaveLock.WaitAsync(token);
+            acquired = true;
+            var generation = Volatile.Read(ref _configSaveGeneration);
             var config = await _engine.GetConfigAsync(token);
             await Dispatcher.InvokeAsync(() =>
             {
                 token.ThrowIfCancellationRequested();
+                if (Volatile.Read(ref _configSaveGeneration) != generation) return;
                 _config = config;
                 WithControlLoading(() =>
                 {
-                    Select(WhisperParseBox, config.Model, "small");
                     Select(WhisperSettingsBox, config.Model, "small");
-                    Select(TranslationParseBox, config.TranslatorProvider, "null");
                     Select(TranslationSettingsBox, config.TranslatorProvider, "null");
-                    Select(LlmVendorParseBox, config.LlmVendor, "deepseek");
                     Select(LlmVendorSettingsBox, config.LlmVendor, "deepseek");
-                    LlmBaseParseBox.Text = LlmBaseSettingsBox.Text = config.LlmBaseUrl;
-                    LlmModelParseBox.Text = LlmModelSettingsBox.Text = config.LlmModel;
-                    LlmKeySettingsBox.Password = "";
+                    LlmBaseSettingsBox.Text = config.LlmBaseUrl;
+                    LlmModelSettingsBox.Text = config.LlmModel;
+                    // 仅更新提示，不覆盖用户已输入但尚未保存的 API Key。
                     LlmKeySettingsBox.ToolTip = string.IsNullOrWhiteSpace(config.LlmApiKeyMasked) ? "API Key" : $"已保存 {config.LlmApiKeyMasked}，留空保持不变";
-                    Select(AsrProviderParseBox, config.TranscriberProvider, "faster-whisper");
                     Select(AsrProviderSettingsBox, config.TranscriberProvider, "faster-whisper");
-                    Select(AsrVendorParseBox, config.AsrVendor, "siliconflow");
                     Select(AsrVendorSettingsBox, config.AsrVendor, "siliconflow");
-                    AsrBaseParseBox.Text = AsrBaseSettingsBox.Text = config.AsrBaseUrl;
-                    AsrModelParseBox.Text = AsrModelSettingsBox.Text = config.AsrModel;
-                    AsrKeySettingsBox.Password = "";
+                    AsrBaseSettingsBox.Text = config.AsrBaseUrl;
+                    AsrModelSettingsBox.Text = config.AsrModel;
+                    AsrPromptSettingsBox.Text = config.AsrPrompt;
                     AsrKeySettingsBox.ToolTip = string.IsNullOrWhiteSpace(config.AsrApiKeyMasked) ? "API Key" : $"已保存 {config.AsrApiKeyMasked}，留空保持不变";
                     Select(ProxyModeBox, config.Download.ProxyMode, "system");
                     CustomProxyBox.Text = config.Download.CustomProxy;
@@ -73,6 +76,7 @@ public partial class MainWindow
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { ShowError($"读取引擎配置失败：{ex.Message}"); }
+        finally { if (acquired) _configSaveLock.Release(); }
         return false;
     }
 
@@ -91,7 +95,8 @@ public partial class MainWindow
             acquired = true;
             await Dispatcher.InvokeAsync(() => SettingsSaveStatus.Text = "正在保存…");
             var update = await Dispatcher.InvokeAsync(BuildConfigUpdate);
-            await _engine.UpdateConfigAsync(update, _windowToken);
+            var saved = await _engine.UpdateConfigAsync(update, _windowToken);
+            Interlocked.Increment(ref _configSaveGeneration);
             _config.Model = update.Model;
             _config.TranslatorProvider = update.TranslatorProvider;
             _config.LlmVendor = update.LlmVendor;
@@ -101,6 +106,10 @@ public partial class MainWindow
             _config.AsrVendor = update.AsrVendor;
             _config.AsrBaseUrl = update.AsrBaseUrl;
             _config.AsrModel = update.AsrModel;
+            _config.AsrPrompt = update.AsrPrompt;
+            if (saved.ValueKind == System.Text.Json.JsonValueKind.Object && saved.TryGetProperty("asr_key_saved", out var keySaved))
+                _config.AsrApiKeyMasked = keySaved.ValueKind == System.Text.Json.JsonValueKind.True ? "***" : "";
+            else if (!string.IsNullOrWhiteSpace(update.AsrApiKey)) _config.AsrApiKeyMasked = "***";
             await Dispatcher.InvokeAsync(() =>
             {
                 // 保存请求期间仍可编辑，成功回调只能清除本次已提交的凭据。
@@ -118,8 +127,8 @@ public partial class MainWindow
                 if (!string.IsNullOrWhiteSpace(update.AsrApiKey))
                 {
                     if (AsrKeySettingsBox.Password == update.AsrApiKey) AsrKeySettingsBox.Password = "";
-                    AsrKeySettingsBox.ToolTip = "已保存凭证，留空保持不变";
                 }
+                RefreshAsrHints();
             });
             return true;
         }
@@ -153,135 +162,129 @@ public partial class MainWindow
         AsrVendor = Selected(AsrVendorSettingsBox, "siliconflow"),
         AsrBaseUrl = AsrBaseSettingsBox.Text.Trim(),
         AsrApiKey = AsrKeySettingsBox.Password,
+        AsrPrompt = AsrPromptSettingsBox.Text.Trim(),
         AsrModel = AsrModelSettingsBox.Text.Trim()
     };
 
-    private void ParseConfig_Changed(object sender, SelectionChangedEventArgs e) =>
-        _ = RunWindowOperationAsync("更新解析配置", () => SyncParseConfigAsync(sender));
-
-    private async Task SyncParseConfigAsync(object sender)
-    {
-        if (_loadingControls) return;
-        WithControlLoading(() =>
-        {
-            Select(WhisperSettingsBox, Selected(WhisperParseBox, "small"));
-            Select(TranslationSettingsBox, Selected(TranslationParseBox, "null"));
-            Select(AsrProviderSettingsBox, Selected(AsrProviderParseBox, "faster-whisper"));
-        });
-        SyncDependentControls();
-        UpdateSubmitHint();
-        await SaveEngineConfigAsync();
-        if (ReferenceEquals(sender, WhisperParseBox)) StartWhisperStatus(Selected(WhisperParseBox, "small"));
-    }
-
     private void SettingsConfig_Changed(object sender, RoutedEventArgs e) =>
-        _ = RunWindowOperationAsync("更新引擎配置", SyncSettingsConfigAsync);
-
-    private async Task SyncSettingsConfigAsync()
-    {
-        if (_loadingControls) return;
-        WithControlLoading(() =>
-        {
-            Select(TranslationParseBox, Selected(TranslationSettingsBox, "null"));
-            Select(AsrProviderParseBox, Selected(AsrProviderSettingsBox, "faster-whisper"));
-        });
-        SyncDependentControls();
-        UpdateSubmitHint();
-        await SaveEngineConfigAsync();
-    }
+        _ = RunWindowOperationAsync("更新引擎配置", () => UpdateSettingsSelectAsync(refreshWhisper: false));
 
     private void WhisperModel_Changed(object sender, SelectionChangedEventArgs e) =>
-        _ = RunWindowOperationAsync("更换语音模型", ChangeWhisperModelAsync);
+        _ = RunWindowOperationAsync("更换语音模型", () => UpdateSettingsSelectAsync(refreshWhisper: true));
 
-    private async Task ChangeWhisperModelAsync()
+    private async Task UpdateSettingsSelectAsync(bool refreshWhisper)
     {
         if (_loadingControls) return;
-        var model = Selected(WhisperSettingsBox, "small");
-        WithControlLoading(() => Select(WhisperParseBox, model));
         SyncDependentControls();
+        UpdateSubmitHint();
         await SaveEngineConfigAsync();
-        StartWhisperStatus(model);
+        if (refreshWhisper) StartWhisperStatus(Selected(WhisperSettingsBox, "small"));
     }
-
-    private void ParseLlmVendor_Changed(object sender, SelectionChangedEventArgs e) =>
-        _ = RunWindowOperationAsync("更换翻译服务", () => ChangeLlmVendorAsync(true));
 
     private void SettingsLlmVendor_Changed(object sender, SelectionChangedEventArgs e) =>
-        _ = RunWindowOperationAsync("更换翻译服务", () => ChangeLlmVendorAsync(false));
-
-    private async Task ChangeLlmVendorAsync(bool fromParse)
-    {
-        if (_loadingControls) return;
-        var vendor = Selected(fromParse ? LlmVendorParseBox : LlmVendorSettingsBox, "deepseek");
-        WithControlLoading(() => Select(fromParse ? LlmVendorSettingsBox : LlmVendorParseBox, vendor));
-        ApplyLlmPreset(vendor);
-        await SaveEngineConfigAsync();
-    }
-
-    private void ParseAsrVendor_Changed(object sender, SelectionChangedEventArgs e) =>
-        _ = RunWindowOperationAsync("更换语音服务", () => ChangeAsrVendorAsync(true));
+        _ = RunWindowOperationAsync("更换翻译服务", () => ChangeVendorAsync(isLlm: true));
 
     private void SettingsAsrVendor_Changed(object sender, SelectionChangedEventArgs e) =>
-        _ = RunWindowOperationAsync("更换语音服务", () => ChangeAsrVendorAsync(false));
+        _ = RunWindowOperationAsync("更换语音服务", () => ChangeVendorAsync(isLlm: false));
 
-    private async Task ChangeAsrVendorAsync(bool fromParse)
+    private async Task ChangeVendorAsync(bool isLlm)
     {
         if (_loadingControls) return;
-        var vendor = Selected(fromParse ? AsrVendorParseBox : AsrVendorSettingsBox, "siliconflow");
-        WithControlLoading(() => Select(fromParse ? AsrVendorSettingsBox : AsrVendorParseBox, vendor));
-        ApplyAsrPreset(vendor);
+        var vendor = isLlm ? Selected(LlmVendorSettingsBox, "deepseek") : Selected(AsrVendorSettingsBox, "siliconflow");
+        if (!isLlm)
+        {
+            AsrKeySettingsBox.Clear();
+            if (vendor == "custom")
+            {
+                AsrBaseSettingsBox.Clear();
+                AsrModelSettingsBox.Clear();
+                AsrDetails.IsExpanded = true;
+            }
+        }
+        ApplyVendorPreset(isLlm, vendor);
+        if (!isLlm) { SyncDependentControls(); UpdateSubmitHint(); }
         await SaveEngineConfigAsync();
     }
 
-    private void ParseTextConfig_Changed(object sender, RoutedEventArgs e) =>
-        _ = RunWindowOperationAsync("更新服务参数", SyncParseTextConfigAsync);
-
-    private async Task SyncParseTextConfigAsync()
+    private int _asrInputVersion;
+    private void AsrInput_Changed(object sender, RoutedEventArgs e)
     {
-        if (_loadingControls) return;
-        WithControlLoading(() =>
+        if (_loadingControls || AsrTestStatus is null) return;
+        ++_asrInputVersion;
+        AsrTestStatus.Visibility = Visibility.Collapsed;
+        RefreshAsrHints();
+    }
+
+    private void RefreshAsrHints()
+    {
+        var vendor = Selected(AsrVendorSettingsBox, "siliconflow");
+        var model = AsrModelSettingsBox.Text.Trim();
+        var custom = vendor == "custom";
+        var sameHost = vendor == _config.AsrVendor && AsrBaseSettingsBox.Text.Trim() == _config.AsrBaseUrl;
+        var saved = sameHost && !string.IsNullOrWhiteSpace(_config.AsrApiKeyMasked);
+        AsrKeyHint.Text = AsrKeySettingsBox.Password.Length > 0 ? "已输入，保存后生效" :
+            saved ? "当前服务已保存，留空沿用" : custom ? "无鉴权的自建服务可留空" : "请填写当前服务的 API Key";
+        AsrKeySettingsBox.ToolTip = AsrKeyHint.Text;
+        AsrPromptRow.Visibility = vendor == "openai" && model != "gpt-4o-transcribe-diarize"
+            ? Visibility.Visible : Visibility.Collapsed;
+        AsrModeHint.Text = vendor == "openai" && (model == "" || model == "whisper-1")
+            ? "听写时会上传音频，优先使用模型返回的逐词时间戳。"
+            : "听写时会上传音频。优先保留原始时间戳，只有文本时按音频分段显示。";
+    }
+
+    private void TestAsr_Click(object sender, RoutedEventArgs e) =>
+        _ = RunWindowOperationAsync("测试在线听写", TestAsrAsync);
+
+    private async Task TestAsrAsync()
+    {
+        if (!AsrTestButton.IsEnabled) return;
+        AsrTestButton.IsEnabled = false;
+        try
         {
-            LlmBaseSettingsBox.Text = LlmBaseParseBox.Text;
-            LlmModelSettingsBox.Text = LlmModelParseBox.Text;
-            AsrBaseSettingsBox.Text = AsrBaseParseBox.Text;
-            AsrModelSettingsBox.Text = AsrModelParseBox.Text;
-        });
-        await SaveEngineConfigAsync();
+            if (!await SaveEngineConfigAsync(false))
+            {
+                AsrTestStatus.Text = "请先连接本地引擎并保存设置。";
+                AsrTestStatus.Visibility = Visibility.Visible;
+                return;
+            }
+            var version = _asrInputVersion;
+            var connection = _engine.ConnectionVersion;
+            AsrTestStatus.Text = "正在用静音样本测试…";
+            AsrTestStatus.Visibility = Visibility.Visible;
+            try
+            {
+                await _engine.TestAsrAsync(_windowToken);
+                if (version == _asrInputVersion && connection == _engine.ConnectionVersion)
+                    AsrTestStatus.Text = "接口已接受静音样本，实际字幕效果取决于音频和模型。";
+            }
+            catch (Exception error) when (!_windowToken.IsCancellationRequested)
+            {
+                if (version == _asrInputVersion && connection == _engine.ConnectionVersion)
+                    AsrTestStatus.Text = $"测试失败，{error.Message}";
+            }
+        }
+        finally { AsrTestButton.IsEnabled = true; }
     }
 
     private void SettingsTextConfig_Changed(object sender, RoutedEventArgs e) =>
-        _ = RunWindowOperationAsync("更新服务参数", SyncSettingsTextConfigAsync);
+        _ = RunWindowOperationAsync("更新服务参数", () => SaveEngineConfigAsync());
 
-    private async Task SyncSettingsTextConfigAsync()
+    private void ApplyVendorPreset(bool isLlm, string vendor)
     {
-        if (_loadingControls) return;
+        var table = isLlm ? LlmPresets : AsrPresets;
+        if (!table.TryGetValue(vendor, out var preset)) return;
         WithControlLoading(() =>
         {
-            LlmBaseParseBox.Text = LlmBaseSettingsBox.Text;
-            LlmModelParseBox.Text = LlmModelSettingsBox.Text;
-            AsrBaseParseBox.Text = AsrBaseSettingsBox.Text;
-            AsrModelParseBox.Text = AsrModelSettingsBox.Text;
-        });
-        await SaveEngineConfigAsync();
-    }
-
-    private void ApplyLlmPreset(string vendor)
-    {
-        if (!LlmPresets.TryGetValue(vendor, out var preset)) return;
-        WithControlLoading(() =>
-        {
-            LlmBaseParseBox.Text = LlmBaseSettingsBox.Text = preset.BaseUrl;
-            LlmModelParseBox.Text = LlmModelSettingsBox.Text = preset.Model;
-        });
-    }
-
-    private void ApplyAsrPreset(string vendor)
-    {
-        if (!AsrPresets.TryGetValue(vendor, out var preset)) return;
-        WithControlLoading(() =>
-        {
-            AsrBaseParseBox.Text = AsrBaseSettingsBox.Text = preset.BaseUrl;
-            AsrModelParseBox.Text = AsrModelSettingsBox.Text = preset.Model;
+            if (isLlm)
+            {
+                LlmBaseSettingsBox.Text = preset.BaseUrl;
+                LlmModelSettingsBox.Text = preset.Model;
+            }
+            else
+            {
+                AsrBaseSettingsBox.Text = preset.BaseUrl;
+                AsrModelSettingsBox.Text = preset.Model;
+            }
         });
     }
 
@@ -291,49 +294,44 @@ public partial class MainWindow
         LlmCloudSettings.IsEnabled = translate;
         LlmCloudSettings.Visibility = translate ? Visibility.Visible : Visibility.Collapsed;
         LlmCloudSettings.Opacity = translate ? 1 : .45;
-        LlmVendorParseBox.IsEnabled = LlmBaseParseBox.IsEnabled = LlmModelParseBox.IsEnabled = translate;
 
         var cloudAsr = Selected(AsrProviderSettingsBox, "faster-whisper") == "cloud";
         AsrCloudSettings.IsEnabled = cloudAsr;
         AsrCloudSettings.Visibility = cloudAsr ? Visibility.Visible : Visibility.Collapsed;
         AsrCloudSettings.Opacity = cloudAsr ? 1 : .45;
-        AsrVendorParseBox.IsEnabled = AsrBaseParseBox.IsEnabled = AsrModelParseBox.IsEnabled = cloudAsr;
         WhisperSettingsRow.IsEnabled = !cloudAsr;
         WhisperSettingsRow.Visibility = cloudAsr ? Visibility.Collapsed : Visibility.Visible;
         GpuSettingsRow.Visibility = cloudAsr ? Visibility.Collapsed : Visibility.Visible;
         GpuAdvancedSettings.Visibility = cloudAsr ? Visibility.Collapsed : Visibility.Visible;
-        SpeechSettingsSummary.Text = (cloudAsr ? $"云端识别 · {Selected(AsrVendorSettingsBox, "siliconflow")}" :
+        RefreshAsrHints();
+        SpeechSettingsSummary.Text = (cloudAsr ? $"在线听写 · {(AsrVendorSettingsBox.SelectedItem as ComboBoxItem)?.Content}" :
             $"本地离线 · {Selected(WhisperSettingsBox, "small")}") + (translate ? " · 翻译开启" : " · 翻译关闭");
         WhisperSettingsRow.Opacity = cloudAsr ? .45 : 1;
-        WhisperParseBox.IsEnabled = !cloudAsr;
         var customProxy = Selected(ProxyModeBox, "system") == "custom";
         CustomProxyBox.IsEnabled = customProxy;
         CustomProxyBox.Visibility = customProxy ? Visibility.Visible : Visibility.Collapsed;
         var recognize = RecognizeCheck.IsChecked == true;
         var visualOnly = _ui.VisualNamesOnly;
         var translateSubtitles = TranslateCheck.IsChecked == true;
-        var personNotes = visualOnly || recognize && PersonNotesCheck.IsChecked == true;
+        var personNotes = visualOnly;
         WithControlLoading(() => Select(SubtitleModeBox, visualOnly ? "visual" : !recognize ? "none" : translateSubtitles ? "translate" : "source"));
         SubtitleModeSummary.Text = visualOnly ? "读取视频名牌与署名，无需语音模型。" : !recognize ? "无需识别，直接下载。" :
             translateSubtitles ? "AI 自动理解语境、人名与术语，再翻译成选中的目标语言。" : "从视频语音生成原语言字幕。";
         TranslateCheck.Visibility = visualOnly ? Visibility.Visible : Visibility.Collapsed;
-        SpeechModelRow.Visibility = SpeechLanguageRow.Visibility = SpeechProviderRow.Visibility =
-            recognize ? Visibility.Visible : Visibility.Collapsed;
         SetSubtitleSection(TranslationLanguageRow, translateSubtitles || personNotes, animateSubtitles);
-        SetSubtitleSection(TranslationProviderRow, translateSubtitles || personNotes, animateSubtitles);
         SetSubtitleSection(RecognitionOptions, recognize || visualOnly, animateSubtitles);
         var burn = Selected(SubtitleOutputBox, "softmux") == "burn";
         SubtitleOutputBox.IsEnabled = recognize || visualOnly;
-        PersonNotesCheck.Visibility = recognize ? Visibility.Visible : Visibility.Collapsed;
+        BilingualCheck.Visibility = recognize && translateSubtitles ? Visibility.Visible : Visibility.Collapsed;
+        var bilingual = BilingualSubtitlesEnabled;
         SubtitleOutputHint.Text = burn
             ? "字幕固定在画面中，需重新编码视频，导出较慢；同时保留 SRT 文件。"
+            : bilingual ? "MKV 内嵌 ASS 双语样式轨和单语轨，保留 SRT 文件。底板需要播放器支持 ASS 样式。"
             : personNotes ? "检测到人名后输出 MKV，内嵌可编辑的 ASS 样式轨。普通 SRT 字幕样式由播放器控制。"
                           : "字幕内嵌到视频，可关闭或切换；不重新编码画面，同时保留 SRT 文件。";
         if (personNotes) UpdateOcrLanguageHint();
         SetSubtitleSection(BurnCard, recognize || visualOnly, animateSubtitles);
-        SetSubtitleSection(BurnSettingsPanel, (recognize || visualOnly) && (burn || personNotes), animateSubtitles);
-        BilingualCheck.IsEnabled = recognize && translateSubtitles && burn;
-        SubtitleCustomColorBox.Visibility = Selected(SubtitleColorBox) == "custom" ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSubtitleColorControls();
         ConcurrencyLabel.Text = $"最多 {(int)ConcurrencySlider.Value} 个任务并行";
         SyncWhisperPrompt();
     }
@@ -353,7 +351,7 @@ public partial class MainWindow
             {
                 var hint = await probe;
                 if (!_windowToken.IsCancellationRequested
-                    && (_ui.VisualNamesOnly || RecognizeCheck.IsChecked == true && PersonNotesCheck.IsChecked == true))
+                    && _ui.VisualNamesOnly)
                     AppendHint(hint);
             }, _windowToken);
         }
@@ -376,7 +374,16 @@ public partial class MainWindow
     {
         if (ConcurrencyLabel is null) return;
         ConcurrencyLabel.Text = $"最多 {(int)e.NewValue} 个任务并行";
-        if (!_loadingControls) _ = RunWindowOperationAsync("更新并发数", () => SaveEngineConfigAsync());
+        if (_loadingControls) return;
+        var scope = _concurrencySaveSlot.Begin(_windowToken);
+        _ = RunWindowOperationAsync("更新并发数", async () =>
+        {
+            using (scope)
+            {
+                await Task.Delay(250, scope.Token);
+                await SaveEngineConfigAsync(false);
+            }
+        }, scope.Token);
     }
 
     private void YtDlpCheck_Click(object sender, RoutedEventArgs e) =>

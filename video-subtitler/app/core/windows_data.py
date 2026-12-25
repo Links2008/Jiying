@@ -11,8 +11,8 @@ class _Blob(ctypes.Structure):
 
 
 def _transform(payload: bytes, *, encrypt: bool) -> bytes:
-    crypt = ctypes.WinDLL("crypt32", use_last_error=True)
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    crypt = ctypes.WinDLL("crypt32", use_last_error=True, winmode=0x800)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True, winmode=0x800)
     kernel.LocalFree.argtypes = [wintypes.HLOCAL]
     kernel.LocalFree.restype = wintypes.HLOCAL
     function = crypt.CryptProtectData if encrypt else crypt.CryptUnprotectData

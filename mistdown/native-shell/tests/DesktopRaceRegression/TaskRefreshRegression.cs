@@ -50,6 +50,7 @@ internal static class TaskRefreshRegression
         await handler.SnapshotStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var artifact = new ArtifactItem { Id = 77, Kind = "subtitle", Path = "edited.srt", Language = "en", TaskId = "edit-race" };
         window.EditingSubtitle = artifact;
+        window.LoadSubtitleEditor(new ArtifactContent { Text = "previous-subtitle", Revision = "before-save" });
         ((TextBox)window.FindName("SubtitleTextBox")).Text = "edited-subtitle";
         var saving = window.SaveSubtitleAsync();
         Require(await saving, "隔离字幕保存失败");
@@ -102,9 +103,11 @@ internal static class TaskRefreshRegression
             var path = request.RequestUri!.AbsolutePath;
             if (request.Method == HttpMethod.Put && path == "/api/v1/artifacts/77/content")
             {
+                using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+                Require(body.RootElement.GetProperty("revision").GetString() == "before-save", "未提交打开时的字幕版本");
                 _size = 40;
                 Sequence++;
-                return Response("{\"ok\":true}");
+                return Response("{\"ok\":true,\"revision\":\"after-save\"}");
             }
             if (path != "/api/v1/tasks")
             {

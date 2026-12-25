@@ -13,18 +13,22 @@ from ..core import cancel as task_cancel
 from ..core.errors import AppError, Codes
 from ..services.long_asr import transcribe_long_audio
 from ..services.renderer import extract_audio
-from ..services.subtitler import layout_segments, read_srt, save_srt, segments_cover
+from ..services.speech_text import join_short_dialogue_tails
+from ..services.subtitler import layout_segments, read_srt, save_srt, segments_cover, to_srt
+from ..services.subtitle_terms import read_task_terms
 from ..services.transcriber import Transcript, normalize_asr_language, valid_language_code, write_json_atomic
+from ..services.video_context import correct_dialogue_names, recognition_hints
 from .resources import resource_slot, safe_name
 
 log = logging.getLogger(__name__)
 
 
 class SpeechStage:
-    def _stage_visual_names(self, task: dict, video: Path) -> None:
+    def _stage_visual_names(self, task: dict, video: Path, *, cancel_id: str | None = None) -> None:
         from ..services import visual_names
 
         tid = task["id"]
+        op_cancel_id = cancel_id or tid
         path = self._screen_notes_path(tid)
         media = video.stat()
         fingerprint = [media.st_size, media.st_mtime_ns]
@@ -37,13 +41,14 @@ class SpeechStage:
         self._set_stage(tid, "visual_names", "running")
 
         def report(fraction):
+            task_cancel.raise_if_cancelled(op_cancel_id)
             note = f"识别画面英文人名 · {fraction:.0%}"
             self._set_live(tid, stage="visual_names", fraction=fraction, note=note)
             self._emit(type="progress", task_id=tid, stage="visual_names", fraction=fraction, note=note)
 
         report(0.)
         try:
-            notes = visual_names.detect(self._cfg, video, tid, self._data / "tmp" / tid, report)
+            notes = visual_names.detect(self._cfg, video, op_cancel_id, self._work_dir(task), report)
         except AppError as error:
             if error.code == Codes.TASK_CANCELLED:
                 raise
@@ -66,6 +71,19 @@ class SpeechStage:
                 and note["source"].strip() and isinstance(note.get("target"), str)
                 and isinstance(note.get("sense", ""), str)]
 
+    def _has_valid_transcript_cache(self, tid: str) -> bool:
+        """检查是否已有完整有效的最终识别缓存；重试补译/重烧录时可跳过重复抽取长音频。"""
+        if self._store.stage_status(tid, "transcribe") != "done":
+            return False
+        cache_file = self._data / "cache" / "transcripts" / f"{tid}.json"
+        if not cache_file.exists():
+            return False
+        try:
+            transcript = Transcript.load_json(cache_file)
+            return bool(transcript.segments)
+        except (OSError, ValueError, TypeError):
+            return False
+
     def _stage_extract(self, tid: str, video: Path) -> Path:
         task_cancel.raise_if_cancelled(tid)
         if self._store.stage_status(tid, "extract") == "done":
@@ -74,15 +92,15 @@ class SpeechStage:
             if cached:
                 return cached[0]
         self._set_stage(tid, "extract", "running")
+        work = self._work_dir(self._store.get_task(tid) or {"id": tid})
         with resource_slot('cpu', tid):
-            audio = extract_audio(self._cfg, video,
-                                  self._data / "tmp" / tid / "audio.wav", task_id=tid)
+            audio = extract_audio(self._cfg, video, work / "audio.wav", task_id=tid)
         if not self._store.artifact_exists(tid, str(audio)):
             self._store.add_artifact(tid, "audio", str(audio))
         self._set_stage(tid, "extract", "done")
         return audio
 
-    def _stage_transcribe(self, task: dict, video: Path, audio: Path
+    def _stage_transcribe(self, task: dict, video: Path, audio: Path | None
                           ) -> tuple[Transcript, Path]:
         tid, title = task["id"], task.get("title") or "video"
         task_cancel.raise_if_cancelled(tid)
@@ -105,9 +123,12 @@ class SpeechStage:
                 log.info("阶段 transcribe：checkpoint 命中，跳过识别")
         retranscribed = transcript is None
         if retranscribed:
+            if audio is None:
+                audio = self._stage_extract(tid, video)
             self._set_stage(tid, "transcribe", "running")
             self._set_live(tid, stage="transcribe", fraction=0.0,
-                           note="正在加载语音识别模型…")
+                           note="正在准备在线听写…" if self._cfg.get("transcriber.provider") == "cloud"
+                           else "正在加载语音识别模型…")
             last_progress = [None]
             def _asr_progress(frac: float, note: str) -> None:
                 task_cancel.raise_if_cancelled(tid)
@@ -122,12 +143,19 @@ class SpeechStage:
 
             # 源语言留空 → 自动检测；指定后 Whisper 跳过语种判别，结果更稳定
             src = normalize_asr_language(task['source_lang']) if task.get('source_lang') else None
+            context = task.get("subtitle_context") or ""
+            manual = read_task_terms(self._data, tid)
+            hotwords = recognition_hints(context, manual)
             with self._transcriber_session() as transcriber:
                 transcript = transcribe_long_audio(
                     transcriber, audio, self._cfg,
                     self._data / "cache" / "transcripts" / f"{tid}.parts",
                     source_lang=src, on_progress=_asr_progress,
-                    check_cancel=lambda: task_cancel.raise_if_cancelled(tid))
+                    check_cancel=lambda: task_cancel.raise_if_cancelled(tid),
+                    work_dir=self._work_dir(task), source_context=context, source_hotwords=hotwords)
+            transcript.segments = join_short_dialogue_tails(transcript.segments)
+            if (context or manual) and transcript.language.lower().startswith("zh"):
+                transcript.segments = correct_dialogue_names(transcript.segments, context, manual)
             # 旧译稿没有来源指纹时，重新识别后不能只凭时间相同继续复用。
             # 在提交最终识别缓存前标记，故障重试也不能漏过这次失效。
             languages = set((task.get("target_langs") or "").split(","))
@@ -142,11 +170,18 @@ class SpeechStage:
             transcript.save_json(cache_file)
             self._set_stage(tid, "transcribe", "done")
         srt = self._srt_path(task, title, transcript.language)
+        edited = self._edited_track(tid, "subtitle", transcript.language)
+        if edited is not None:
+            # 识别缓存保留原始结果，翻译、时间对齐和来源指纹使用校对后的同一份数据。
+            return Transcript(transcript.language, read_srt(edited)), edited
         source_key = self._subtitle_source_key(transcript)
         provenance = self._subtitle_source_path(tid, transcript.language)
         source_changed = retranscribed
+        generated = None
         try:
             recorded = json.loads(provenance.read_text(encoding="utf-8"))
+            if isinstance(recorded, dict):
+                generated = recorded.get("generated")
             source_changed = source_changed or not (
                 isinstance(recorded, dict) and recorded.get("version") == 1
                 and recorded.get("complete") is True and recorded.get("source") == source_key)
@@ -165,6 +200,7 @@ class SpeechStage:
             except (OSError, UnicodeError, AppError):
                 pass
             if not complete:
+                self._snapshot_pairs(tid, transcript.language)
                 backup = self._output_dir(task) / f"{srt.stem}.incomplete-{time.time_ns()}.srt"
                 backup.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(srt, backup)
@@ -172,15 +208,22 @@ class SpeechStage:
                 log.warning("原文字幕不完整，保留备份后从识别结果重新生成")
         if not complete:
             save_srt(transcript.segments, srt)
-        write_json_atomic(provenance, {"version": 1, "source": source_key, "complete": True})
         if not self._store.artifact_exists(tid, str(srt)):
             self._store.add_artifact(tid, "subtitle", str(srt), lang=transcript.language)
+        digest = hashlib.sha256(srt.read_bytes()).hexdigest()
+        if complete and not source_changed:
+            # 老版本只有识别结果指纹。对完整但与机器排版不同的历史原稿，保留其文字与时间轴。
+            changed = digest != generated if generated else (
+                to_srt(previous) != to_srt(layout_segments(transcript.segments)))
+            if changed:
+                return Transcript(transcript.language, previous), srt
+        write_json_atomic(provenance, {"version": 1, "source": source_key, "complete": True, "generated": digest})
         return transcript, srt
 
     def _srt_path(self, task: dict, title: str, lang: str) -> Path:
         if not valid_language_code(lang, allow_unknown=True):
             raise AppError(Codes.CFG_INVALID, '字幕语言代码无效，无法生成文件名')
-        return self._data / "tmp" / task["id"] / f"{safe_name(title)}.{lang}.srt"
+        return self._work_dir(task) / f"{safe_name(title)}.{lang}.srt"
 
     def _subtitle_source_path(self, tid: str, lang: str) -> Path:
         """仅记录原文指纹与落盘状态；保留到任务删除，以便跨进程验证译稿来源。"""

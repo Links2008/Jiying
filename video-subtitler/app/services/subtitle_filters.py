@@ -1,8 +1,11 @@
 """字幕滤镜参数、路径转义及带位置偏移的 ASS 生成。"""
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 from ..core.errors import AppError, Codes
 from ..core.paths import bin_dir
@@ -13,6 +16,11 @@ POSITIONS = {"bottom": 2, "middle": 10, "top": 6}
 # SRT 解码器的 PlayResY 为 288；自产 ASS 的画布高 360。
 ASS_DIALOGUE_SCALE = 360 / 288
 ASS_DIALOGUE_MARGIN = 45
+
+
+def lower_subtitle_size(upper_size: int, requested: int, chinese_below: bool) -> int:
+    """上行突出主字幕，默认给下行留出适合其字形的字号。"""
+    return requested or max(8, round(upper_size * (.85 if chinese_below else .75)))
 
 
 def _dialogue_anchor(position: str, vertical_offset: int, horizontal_offset: int,
@@ -36,19 +44,19 @@ def _filter_path(path: Path) -> str:
 
 
 def _font_option(font_name: str) -> str:
-    if font_name != "Noto Sans CJK SC":
+    if (font_name or "").strip().casefold() != "noto sans cjk sc":
         return ""
     media = bin_dir()
     font_dir = (media.parent if media.name == "bin" else media) / "fonts"
     font_file = font_dir / "NotoSansCJKsc-Regular.otf"
     if not font_file.is_file():
-        raise AppError(Codes.DEP_MISSING, "内置字幕字体 Noto Sans CJK SC 缺失",
-                       detail=str(font_file))
+        log.warning("内置字幕字体 Noto Sans CJK SC 缺失（%s），将回退系统字体", font_file)
+        return ""
     return f":fontsdir='{_filter_path(font_dir)}'"
 
 
 def _ass_filter(path: Path, font_name: str) -> str:
-    return f"ass='{_filter_path(path)}'{_font_option(font_name)}"
+    return f"ass=filename='{_filter_path(path)}'{_font_option(font_name)}"
 
 
 def _ass_color(color: str) -> str:
@@ -72,15 +80,15 @@ def _subtitle_filter(srt_path: Path, font_name: str = "", font_size: int = 18,
         width = max(0, min(8, int(outline)))
     except (TypeError, ValueError):
         width = 1
-    style = (f"FontSize={int(font_size)},Outline={width},"
+    style = (f"FontSize={max(1, int(font_size))},Outline={width},"
              f"OutlineColour=&H00000000,PrimaryColour={ass_color},"
              f"Alignment={align},MarginV=36")
     if font_name:
-        # 字体名会拼进 force_style（, 和 : 是语法分隔符、' 是包裹符），
-        # 一律剔除，防止通过字体名注入滤镜参数
-        safe_font = re.sub(r"[',:;]", "", str(font_name))
-        style = f"FontName={safe_font}," + style
-    return f"subtitles='{p}'{_font_option(font_name)}:force_style='{style}'"
+        # 字体名会拼进 force_style，严禁携带分隔符、反斜杠、等号、方括号或控制换行符
+        safe_font = re.sub(r"[',:;\\=\[\]\r\n\x00-\x1f\u2028\u2029\x85]", "", str(font_name))
+        if safe_font:
+            style = f"FontName={safe_font}," + style
+    return f"subtitles=filename='{p}'{_font_option(font_name)}:force_style='{style}'"
 
 
 def _ass_time(centiseconds: int) -> str:
@@ -91,9 +99,17 @@ def _ass_time(centiseconds: int) -> str:
 
 
 def _ass_text(text: str) -> str:
-    # 禁止将对白或模型响应中的反斜杠、花括号当成排版指令。
+    # 统一归一化各类换行符并剔除空字节，禁止反斜杠或花括号被当成排版指令。
+    normalized = (
+        text.replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace("\u2028", "\n")
+        .replace("\u2029", "\n")
+        .replace("\x85", "\n")
+        .replace("\x00", "")
+    )
     escaped = {"{": r"\{", "}": r"\}", "\\": r"\{}", "\n": r"\N"}
-    return "".join(escaped.get(char, char) for char in text)
+    return "".join(escaped.get(char, char) for char in normalized)
 
 
 def _write_positioned_ass(srt: Path, target: Path, position: str,

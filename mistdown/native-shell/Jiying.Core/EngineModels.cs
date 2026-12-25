@@ -22,12 +22,15 @@ internal sealed class EngineConfig
     [JsonPropertyName("transcriber_provider")] public string TranscriberProvider { get; set; } = "faster-whisper";
     [JsonPropertyName("asr_vendor")] public string AsrVendor { get; set; } = "siliconflow";
     [JsonPropertyName("asr_base_url")] public string AsrBaseUrl { get; set; } = "";
+    [JsonPropertyName("asr_prompt")] public string AsrPrompt { get; set; } = "";
     [JsonPropertyName("asr_model")] public string AsrModel { get; set; } = "";
     [JsonPropertyName("asr_api_key_masked")] public string AsrApiKeyMasked { get; set; } = "";
 }
 
 internal sealed class DownloadConfig
 {
+    [JsonPropertyName("youtube_cookies")] public string YoutubeCookies { get; set; } = "";
+    [JsonPropertyName("youtube_cookies_from_browser")] public string YoutubeBrowser { get; set; } = "";
     [JsonPropertyName("proxy_mode")] public string ProxyMode { get; set; } = "system";
     [JsonPropertyName("custom_proxy")] public string CustomProxy { get; set; } = "";
     [JsonPropertyName("aria2c_enabled")] public bool Aria2cEnabled { get; set; } = true;
@@ -55,12 +58,14 @@ internal sealed class EngineConfigUpdate
     [JsonPropertyName("asr_vendor")] public string AsrVendor { get; init; } = "siliconflow";
     [JsonPropertyName("asr_base_url")] public string AsrBaseUrl { get; init; } = "";
     [JsonPropertyName("asr_api_key")] public string AsrApiKey { get; init; } = "";
+    [JsonPropertyName("asr_prompt")] public string AsrPrompt { get; init; } = "";
     [JsonPropertyName("asr_model")] public string AsrModel { get; init; } = "";
 }
 
 internal sealed class ProbeResult
 {
     [JsonPropertyName("engine")] public string Engine { get; set; } = "";
+    [JsonPropertyName("probe_id")] public string ProbeId { get; set; } = "";
     [JsonPropertyName("title")] public string Title { get; set; } = "";
     [JsonPropertyName("duration")] public double Duration { get; set; }
     [JsonPropertyName("thumbnail")] public string Thumbnail { get; set; } = "";
@@ -74,6 +79,7 @@ public sealed class FormatInfo
     [JsonPropertyName("format_id")] public string FormatId { get; set; } = "best";
     [JsonPropertyName("label")] public string Label { get; set; } = "源画质";
     [JsonPropertyName("height")] public int Height { get; set; }
+    [JsonPropertyName("width")] public int Width { get; set; }
     [JsonPropertyName("fps")] public double Fps { get; set; }
     [JsonPropertyName("filesize")] public long FileSize { get; set; }
     [JsonPropertyName("size_is_estimate")] public bool SizeIsEstimate { get; set; }
@@ -97,18 +103,25 @@ public sealed class FormatInfo
 internal sealed class SubmitTaskRequest
 {
     [JsonPropertyName("url")] public string Url { get; init; } = "";
+    [JsonPropertyName("probe_id")] public string ProbeId { get; init; } = "";
     [JsonPropertyName("resolution")] public string Resolution { get; init; } = "best";
     [JsonPropertyName("langs")] public string[] Langs { get; init; } = [];
     [JsonPropertyName("recognize")] public bool Recognize { get; init; }
     [JsonPropertyName("translate")] public bool Translate { get; init; }
     [JsonPropertyName("burn")] public bool Burn { get; init; }
     [JsonPropertyName("bilingual")] public bool Bilingual { get; init; }
+    [JsonPropertyName("bilingual_order")] public string BilingualOrder { get; init; } = "";
+    [JsonPropertyName("bilingual_bottom_size")] public int BilingualBottomSize { get; init; }
+    [JsonPropertyName("bilingual_bottom_color")] public string BilingualBottomColor { get; init; } = "";
+    [JsonPropertyName("bilibili_watermark")] public bool BilibiliWatermark { get; init; }
     [JsonPropertyName("person_notes")] public bool PersonNotes { get; init; }
     [JsonPropertyName("audio_subtitles"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? AudioSubtitles { get; init; }
     [JsonPropertyName("output_dir")] public string OutputDirectory { get; init; } = "";
     [JsonPropertyName("font_name")] public string FontName { get; init; } = "";
     [JsonPropertyName("font_size")] public int FontSize { get; init; }
+    [JsonPropertyName("subtitle_background_opacity")] public int SubtitleBackgroundOpacity { get; init; }
+    [JsonPropertyName("subtitle_background_color")] public string SubtitleBackgroundColor { get; init; } = "black";
     [JsonPropertyName("position")] public string Position { get; init; } = "bottom";
     [JsonPropertyName("source_lang")] public string SourceLanguage { get; init; } = "";
     [JsonPropertyName("outline")] public int Outline { get; init; } = 1;
@@ -125,7 +138,7 @@ internal sealed class BilibiliLoginStatus
     [JsonPropertyName("message")] public string Message { get; set; } = "";
 }
 
-internal sealed record TaskSnapshot(List<TaskItem> Items, long? Sequence);
+internal sealed record TaskSnapshot(List<TaskItem> Items, long? Sequence, int? HistoryTotal = null, string? NextHistoryId = null);
 
 internal sealed record TaskEventFrame(TaskEvent? Event, long? Head);
 
@@ -198,8 +211,43 @@ public sealed class ArtifactItem
 public sealed class TaskItem : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
-    private static readonly string[] ProgressProperties =
-        [nameof(Progress), nameof(ProgressValue), nameof(ProgressPercent), nameof(DetailText), nameof(SpeedText)];
+
+    private List<ArtifactItem>? _cachedEditableSubtitles;
+    private List<ArtifactItem>? _cachedEditableSource;
+    private int _cachedEditableCount = -1;
+    private ArtifactItem? _cachedPersonNotes;
+    private List<ArtifactItem>? _cachedPersonSource;
+    private int _cachedPersonCount = -1;
+    private string? _cachedErrorRaw;
+    private string _cachedErrorText = "";
+
+    private static bool ArtifactsEqual(List<ArtifactItem> left, List<ArtifactItem> right)
+    {
+        if (left.Count != right.Count) return false;
+        for (var i = 0; i < left.Count; i++)
+        {
+            var a = left[i];
+            var b = right[i];
+            if (a.Id != b.Id || a.Size != b.Size ||
+                !string.Equals(a.Kind, b.Kind, StringComparison.Ordinal) ||
+                !string.Equals(a.Path, b.Path, StringComparison.Ordinal) ||
+                !string.Equals(a.Language, b.Language, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool StagesEqual(List<StageInfo> left, List<StageInfo> right)
+    {
+        if (left.Count != right.Count) return false;
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (!string.Equals(left[i].Stage, right[i].Stage, StringComparison.Ordinal) ||
+                !string.Equals(left[i].Status, right[i].Status, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
 
     public void RefreshFrom(TaskItem other)
     {
@@ -209,10 +257,8 @@ public sealed class TaskItem : INotifyPropertyChanged
             AudioSubtitles != other.AudioSubtitles || NameAnnotations != other.NameAnnotations ||
             Enhance != other.Enhance || EnhanceScale != other.EnhanceScale ||
             Progress.Stage != other.Progress.Stage ||
-            !Artifacts.Select(a => (a.Id, a.Kind, a.Path, a.Size, a.Language))
-                .SequenceEqual(other.Artifacts.Select(a => (a.Id, a.Kind, a.Path, a.Size, a.Language))) ||
-            !Stages.Select(stage => (stage.Stage, stage.Status))
-                .SequenceEqual(other.Stages.Select(stage => (stage.Stage, stage.Status)));
+            !ArtifactsEqual(Artifacts, other.Artifacts) ||
+            !StagesEqual(Stages, other.Stages);
         var progressChanged = Progress.Fraction != other.Progress.Fraction ||
             Progress.SpeedBps != other.Progress.SpeedBps || Progress.Eta != other.Progress.Eta || Progress.Note != other.Progress.Note;
         Url = other.Url;
@@ -234,6 +280,9 @@ public sealed class TaskItem : INotifyPropertyChanged
             Progress = other.Progress;
             Stages = other.Stages;
             Artifacts = other.Artifacts;
+            _cachedEditableSubtitles = null;
+            _cachedEditableSource = null;
+            _cachedPersonSource = null;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
         }
         else if (progressChanged) SetProgress(other.Progress);
@@ -254,10 +303,24 @@ public sealed class TaskItem : INotifyPropertyChanged
 
     private void SetProgress(TaskProgress update)
     {
-        var stageChanged = Progress.Stage != update.Stage;
+        var previous = Progress;
         Progress = update;
-        foreach (var name in ProgressProperties) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        if (stageChanged) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StageText)));
+        if (PropertyChanged is not { } changed) return;
+        var stageChanged = previous.Stage != update.Stage;
+        changed(this, new PropertyChangedEventArgs(nameof(Progress)));
+        if (stageChanged || previous.Fraction != update.Fraction)
+        {
+            changed(this, new PropertyChangedEventArgs(nameof(ProgressValue)));
+            changed(this, new PropertyChangedEventArgs(nameof(ProgressPercent)));
+        }
+        changed(this, new PropertyChangedEventArgs(nameof(DetailText)));
+        if (previous.SpeedBps != update.SpeedBps)
+            changed(this, new PropertyChangedEventArgs(nameof(SpeedText)));
+        if (stageChanged)
+        {
+            changed(this, new PropertyChangedEventArgs(nameof(StageText)));
+            changed(this, new PropertyChangedEventArgs(nameof(StageViews)));
+        }
     }
 
     private static readonly (string Id, string Name, double Weight)[] StageOrder =
@@ -285,17 +348,52 @@ public sealed class TaskItem : INotifyPropertyChanged
     [JsonPropertyName("progress")] public TaskProgress Progress { get; set; } = new();
     [JsonPropertyName("stages")] public List<StageInfo> Stages { get; set; } = [];
     [JsonPropertyName("artifacts")] public List<ArtifactItem> Artifacts { get; set; } = [];
-    [JsonIgnore] public List<ArtifactItem> EditableSubtitles => Artifacts.Where(a => a.IsSubtitle && a.Kind != "person_notes")
-        .OrderByDescending(a => a.Kind == "bilingual").ToList();
+    [JsonIgnore]
+    public List<ArtifactItem> EditableSubtitles
+    {
+        get
+        {
+            if (_cachedEditableSubtitles is not null && ReferenceEquals(_cachedEditableSource, Artifacts) &&
+                _cachedEditableCount == Artifacts.Count)
+                return _cachedEditableSubtitles;
+            var list = new List<ArtifactItem>();
+            foreach (var a in Artifacts)
+                if (a.IsSubtitle && a.Kind != "person_notes") list.Add(a);
+            if (list.Count > 1)
+                list.Sort((a, b) => (b.Kind == "bilingual" ? 1 : 0).CompareTo(a.Kind == "bilingual" ? 1 : 0));
+            _cachedEditableSubtitles = list;
+            _cachedEditableSource = Artifacts;
+            _cachedEditableCount = Artifacts.Count;
+            return list;
+        }
+    }
     [JsonIgnore] public bool HasEditableSubtitles => EditableSubtitles.Count > 0;
-    [JsonIgnore] public ArtifactItem? PersonNotes => Artifacts.Where(a => a.Kind == "person_notes")
-        .MaxBy(a => a.Id);
+    [JsonIgnore]
+    public ArtifactItem? PersonNotes
+    {
+        get
+        {
+            if (ReferenceEquals(_cachedPersonSource, Artifacts) && _cachedPersonCount == Artifacts.Count)
+                return _cachedPersonNotes;
+            ArtifactItem? best = null;
+            foreach (var a in Artifacts)
+                if (a.Kind == "person_notes" && (best is null || a.Id > best.Id)) best = a;
+            _cachedPersonNotes = best;
+            _cachedPersonSource = Artifacts;
+            _cachedPersonCount = Artifacts.Count;
+            return best;
+        }
+    }
     [JsonIgnore] public bool HasPersonNotes => PersonNotes is not null;
 
     public string DisplayTitle => string.IsNullOrWhiteSpace(Title) ? Url : Title;
     public bool IsTerminal => Status is "completed" or "failed" or "cancelled" or "interrupted";
     public bool CanRetry => Status is "failed" or "cancelled" or "interrupted"
         || Status == "completed" && !string.IsNullOrWhiteSpace(Error);
+    public bool CanRetrySubtitles => CanRetry && SubtitleMode is not ("" or "none") && AudioSubtitles != 0 &&
+        Artifacts.Any(item => item.Kind == "video");
+    public bool SubtitlesReadyForExport => Status == "completed" && string.IsNullOrWhiteSpace(Error) &&
+        HasEditableSubtitles && FindStageStatus("render") == "pending";
     public bool CanReveal => Status == "completed";
     public double ProgressValue => Status == "completed" ? 100 : Math.Clamp(CalculateProgress() * 100, 0, 99.9);
     public string ProgressPercent => $"{(Status == "completed" ? 100 : Math.Floor(ProgressValue)):0}%";
@@ -303,6 +401,7 @@ public sealed class TaskItem : INotifyPropertyChanged
     {
         "created" => "已创建", "pending" => "等待中", "running" => "进行中",
         "completed" when !string.IsNullOrWhiteSpace(Error) => "视频已下载",
+        "completed" when SubtitlesReadyForExport => "字幕已就绪 · 视频待生成",
         "completed" => "下载完成", "failed" => "失败", "cancelled" => "已取消",
         "interrupted" => "已中断", _ => string.IsNullOrWhiteSpace(Status) ? "未知状态" : Status
     };
@@ -311,7 +410,7 @@ public sealed class TaskItem : INotifyPropertyChanged
     {
         get
         {
-            var bits = new List<string>();
+            var bits = new List<string>(4);
             if (Status is "pending" or "created") bits.Add("排队等待引擎调度");
             else if (string.IsNullOrWhiteSpace(Progress.Note) && !string.IsNullOrWhiteSpace(StageText))
                 bits.Add($"{StageText} {Math.Clamp(Progress.Fraction * 100, 0, 100):0}%");
@@ -323,36 +422,78 @@ public sealed class TaskItem : INotifyPropertyChanged
     }
     public string SpeedText => Progress.SpeedBps <= 0 ? "" : Progress.SpeedBps >= 1048576
         ? $"{Progress.SpeedBps / 1048576d:0.0} MB/s" : $"{Progress.SpeedBps / 1024d:0} KB/s";
-    public string ErrorText => ReadError(Error);
-    public string CreatedText => DateTime.TryParse(CreatedAt, out var value) ? value.ToString("MM-dd HH:mm") : CreatedAt;
+    public string ErrorText
+    {
+        get
+        {
+            if (ReferenceEquals(_cachedErrorRaw, Error) || string.Equals(_cachedErrorRaw, Error, StringComparison.Ordinal))
+                return _cachedErrorText;
+            _cachedErrorRaw = Error;
+            _cachedErrorText = ReadError(Error);
+            return _cachedErrorText;
+        }
+    }
+    public string CreatedText => DateTimeOffset.TryParse(
+        CreatedAt, System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.RoundtripKind, out var value)
+        ? value.ToLocalTime().ToString("MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+        : CreatedAt;
     public string OutputMeta => $"{CreatedText} · {(string.IsNullOrWhiteSpace(OutputDirectory) ? "默认目录" : OutputDirectory)}";
     public string SubtitleModeText => SubtitleMode switch { "none" => "仅视频", "burn" => "硬字幕已烧录", _ => "软字幕轨" };
-    private IEnumerable<(string Id, string Name, double Weight)> ActiveStages =>
-        StageOrder.Where(item => (SubtitleMode != "none" || item.Id == "download")
-            && (Translate != 0 || item.Id != "translate")
-            && (AudioSubtitles != 0 || item.Id is not ("extract" or "transcribe"))
-            && (NameAnnotations != 0 || item.Id != "visual_names"));
-    public List<StageView> StageViews => ActiveStages.Select(item => new StageView
+
+    private bool IsStageActive(string id) =>
+        (SubtitleMode != "none" || id == "download")
+        && (Translate != 0 || id != "translate")
+        && (AudioSubtitles != 0 || id is not ("extract" or "transcribe"))
+        && (NameAnnotations != 0 || id != "visual_names");
+
+    private string? FindStageStatus(string id)
     {
-        Name = item.Name,
-        Status = Stages.FirstOrDefault(stage => stage.Stage == item.Id)?.Status
-            ?? (Progress.Stage == item.Id && Status == "running" ? "running" : "")
-    }).ToList();
+        for (var i = 0; i < Stages.Count; i++)
+            if (Stages[i].Stage == id) return Stages[i].Status;
+        return null;
+    }
+
+    public List<StageView> StageViews
+    {
+        get
+        {
+            var views = new List<StageView>(StageOrder.Length);
+            foreach (var item in StageOrder)
+            {
+                if (!IsStageActive(item.Id)) continue;
+                views.Add(new StageView
+                {
+                    Name = item.Name,
+                    Status = FindStageStatus(item.Id) ?? (Progress.Stage == item.Id && Status == "running" ? "running" : "")
+                });
+            }
+            return views;
+        }
+    }
 
     private double CalculateProgress()
     {
         if (Stages.Count == 0) return Progress.Fraction;
         var total = 0d;
-        var stages = ActiveStages.ToArray();
-        foreach (var item in stages)
+        var weightSum = 0d;
+        var stopped = false;
+        foreach (var item in StageOrder)
         {
-            var status = Stages.FirstOrDefault(stage => stage.Stage == item.Id)?.Status;
-            if (status == "done" || item.Id == "visual_names" && status == "failed") { total += item.Weight; continue; }
+            if (!IsStageActive(item.Id)) continue;
+            weightSum += item.Weight;
+            if (stopped) continue;
+            var status = FindStageStatus(item.Id);
+            if (status == "done" || item.Id == "visual_names" && status == "failed")
+            {
+                total += item.Weight;
+                continue;
+            }
             if (status == "running" && Progress.Stage == item.Id)
                 total += item.Weight * Math.Clamp(Progress.Fraction, 0, 1);
-            break;
+            stopped = true;
         }
-        return total / stages.Sum(item => item.Weight);
+        return weightSum > 0 ? total / weightSum : 0d;
     }
 
     private static string StageName(string stage) => stage switch
@@ -376,12 +517,28 @@ public sealed class TaskItem : INotifyPropertyChanged
     }
 }
 
+internal sealed class SubtitlePlaybackSource
+{
+    [JsonPropertyName("path")] public string Path { get; init; } = "";
+    [JsonPropertyName("audio_only")] public bool AudioOnly { get; init; }
+}
+
 internal sealed class ArtifactContent
 {
+    [JsonPropertyName("revision")] public string Revision { get; set; } = "";
     [JsonPropertyName("text")] public string Text { get; set; } = "";
     [JsonPropertyName("source_text")] public string SourceText { get; set; } = "";
     [JsonPropertyName("source_language")] public string SourceLanguage { get; set; } = "";
     [JsonPropertyName("is_source")] public bool IsSource { get; set; }
+    [JsonPropertyName("terms_language")] public string TermsLanguage { get; init; } = "";
+    [JsonPropertyName("terms_text")] public string TermsText { get; set; } = "";
+    [JsonPropertyName("review_issues")] public List<SubtitleReviewIssue> ReviewIssues { get; init; } = [];
+}
+
+internal sealed class SubtitleReviewIssue
+{
+    [JsonPropertyName("time_ms")] public long Time { get; init; }
+    [JsonPropertyName("reason")] public string Reason { get; init; } = "";
 }
 
 internal sealed class DeleteResult

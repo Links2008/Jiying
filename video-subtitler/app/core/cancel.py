@@ -13,11 +13,19 @@ from .errors import AppError, Codes
 _lock = threading.Lock()
 _events: dict[str, threading.Event] = {}
 _procs: dict[str, list] = {}
+_listeners: set = set()
 
 
-def _event(task_id: str) -> threading.Event:
+def add_listener(callback) -> None:
+    """注册取消事件监听器，供资源池/等待队列在取消瞬间立即唤醒。"""
     with _lock:
-        return _events.setdefault(task_id, threading.Event())
+        _listeners.add(callback)
+
+
+def remove_listener(callback) -> None:
+    """注销取消事件监听器。"""
+    with _lock:
+        _listeners.discard(callback)
 
 
 def is_cancelled(task_id: str) -> bool:
@@ -51,16 +59,33 @@ def pop(task_id: str, proc=None) -> None:
                 pass
 
 
-def cancel(task_id: str) -> None:
-    """请求取消：置位事件 + 终止所有已登记子进程。"""
-    _event(task_id).set()
+def mark(task_id: str) -> list:
+    """仅置位取消事件并返回已登记子进程快照（适合在数据库锁内纳秒级调用）。"""
     with _lock:
+        _events.setdefault(task_id, threading.Event()).set()
         procs = list(_procs.get(task_id, []))
+        listeners = list(_listeners)
+    # 锁外通知所有等待者，避免 cancel._lock 与资源池锁交叉死锁。
+    for callback in listeners:
+        try:
+            callback(task_id)
+        except Exception:
+            pass
+    return procs
+
+
+def terminate(procs: list) -> None:
+    """在锁外终止已快照的子进程，避免持数据库写锁阻塞在进程回收上。"""
     for proc in procs:
         try:
             proc.kill()
         except OSError:
             pass
+
+
+def cancel(task_id: str) -> None:
+    """请求取消：置位事件 + 终止所有已登记子进程。"""
+    terminate(mark(task_id))
 
 
 def clear(task_id: str) -> None:

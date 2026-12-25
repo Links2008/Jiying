@@ -55,6 +55,24 @@ def test_wrap_uses_whole_words_even_when_the_break_is_after_midpoint():
     assert lines == ["A" * 40, "B" * 30]
 
 
+def test_long_clause_with_a_comma_stays_in_one_subtitle_window():
+    text = "When we look at the options, the remaining details should stay together."
+    [cue] = layout_segments([Segment(1, 4.2, text)])
+    lines = cue.text.splitlines()
+    assert len(lines) == 2 and " ".join(lines) == text
+    assert (cue.start, cue.end) == (1, 4.2)
+
+
+def test_bilingual_line_wrap_does_not_advance_the_timing(tmp_path):
+    top, bottom, merged = (tmp_path / name for name in ("top.srt", "bottom.srt", "merged.srt"))
+    upper = "我们正在测试这个新版本主要是为了让中文字幕和英文字幕的大小更协调一些。"
+    lower = "We're testing this new version to make the Chinese and English subtitles more balanced."
+    top.write_text(to_srt([Segment(.25, 4.6, upper)]), encoding="utf-8")
+    bottom.write_text(to_srt([Segment(.25, 4.6, lower)]), encoding="utf-8")
+    save_srt_bilingual(top, bottom, merged)
+    assert parse_srt(merged.read_text(encoding="utf-8-sig")) == [Segment(.25, 4.6, upper + "\n" + lower)]
+
+
 def test_short_translated_lines_are_combined():
     text = "Bonjour,\ncomment allez-vous ?"
     laid_out = layout_segments([Segment(0, 3, text)])

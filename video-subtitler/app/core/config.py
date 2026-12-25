@@ -8,9 +8,6 @@ import tempfile
 import threading
 from pathlib import Path
 
-import yaml
-
-from .paths import default_config_path  # noqa: F401  (re-export 便于调用方)
 from . import paths as _paths, windows_data
 
 _save_lock = threading.RLock()
@@ -86,6 +83,7 @@ DEFAULTS: dict = {
             "domain_context": "",       # 视频背景、行业、人物关系等
             "terminology_notes": "",    # 人名、专业名词与梗的背景提示
             "glossary": {},             # 按目标语言配置固定译法，例如 zh: {RAG: 检索增强生成}
+            "max_concurrency": 8,       # 翻译并发批数上限（遇 429 自动降档，默认 8）
             "timeout": 60,
         },
     },
@@ -93,6 +91,8 @@ DEFAULTS: dict = {
         "default": "softmux",            # softmux 软封装 | burn 硬字幕烧录
         "font_size": 18,
         "font_name": "",                 # 硬字幕字体，如 Microsoft YaHei；空 = libass 默认
+        "nvenc_preset": "p2",            # NVENC 默认速度预设（p1-p7，p2 兼顾速度与画质）
+        "gpu_concurrency": 2,            # GPU 烧录并发槽位上限（1-4）
     },
     # 留空则自动探测；keep_source_video=false 时任务完成后连源片一并回收
     # （代价：无法再"按此字幕重新封装"，改字幕需重新下载）
@@ -131,12 +131,17 @@ class Config:
         return node
 
     def set(self, dotted: str, value) -> None:
-        """运行时覆盖（CLI 参数优先于配置文件）。"""
+        """运行时覆盖（写时复制更新字典链，避免与并发读取/深拷贝产生迭代竞态）。"""
         parts = dotted.split(".")
-        node = self._data
+        root = dict(self._data)
+        node = root
         for part in parts[:-1]:
-            node = node.setdefault(part, {})
+            child = node.get(part)
+            copied = dict(child) if isinstance(child, dict) else {}
+            node[part] = copied
+            node = copied
         node[parts[-1]] = value
+        self._data = root
 
     @property
     def raw(self) -> dict:
@@ -150,7 +155,11 @@ class Config:
 
 
 def _read_mapping(target: Path) -> dict:
-    existing = yaml.safe_load(target.read_text(encoding="utf-8-sig")) if target.exists() else None
+    if not target.exists():
+        return {}
+    import yaml
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    existing = yaml.load(target.read_text(encoding="utf-8-sig"), Loader=loader)
     if existing is None:
         return {}
     if not isinstance(existing, dict):
@@ -166,26 +175,38 @@ def _credential_sections(data: dict):
             yield (group, name), section
 
 
-def _decode_credentials(data: dict) -> tuple[bool, dict]:
-    pending, decoded = False, {}
+def _decode_credentials(data: dict, *, allow_undecodable: bool = False) -> tuple[bool, dict, dict]:
+    """解密配置中的 DPAPI 凭据；跨电脑无法解锁时在 allow_undecodable=True 下安全降级。"""
+    pending, decoded, unreadable = False, {}, {}
     for path, section in _credential_sections(data):
         plain = section.get("api_key")
         if not plain and section.get("api_key_dpapi"):
-            if os.name != "nt":
-                raise ValueError("此配置的 API 凭据需由原 Windows 用户解锁")
             encrypted = section["api_key_dpapi"]
-            try:
-                section["api_key"] = windows_data.unprotect(encrypted)
-            except (OSError, ValueError, TypeError):
-                raise ValueError("无法解锁此配置的 Windows API 凭据") from None
-            decoded[path] = (section["api_key"], encrypted)
+            if os.name != "nt":
+                if not allow_undecodable:
+                    raise ValueError("此配置的 API 凭据需由原 Windows 用户解锁")
+                log.warning("配置项 %s.%s 的 Windows API 凭据无法在当前系统解锁，已暂置为空", *path)
+                section["api_key"] = ""
+                unreadable[path] = encrypted
+            else:
+                try:
+                    section["api_key"] = windows_data.unprotect(encrypted)
+                    decoded[path] = (section["api_key"], encrypted)
+                except (OSError, ValueError, TypeError):
+                    if not allow_undecodable:
+                        raise ValueError("无法解锁此配置的 Windows API 凭据") from None
+                    log.warning("配置项 %s.%s 的 Windows API 凭据无法在当前账户解锁（可能来自其他电脑或账户），请在设置中重新填写", *path)
+                    section["api_key"] = ""
+                    unreadable[path] = encrypted
         pending |= bool(plain)
         section.pop("api_key_dpapi", None)
-    return pending, decoded
+    return pending, decoded, unreadable
 
 
 def _write_mapping(target: Path, data: dict) -> None:
-    text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+    import yaml
+    dumper = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
+    text = yaml.dump(data, Dumper=dumper, allow_unicode=True, sort_keys=False)
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
@@ -202,27 +223,72 @@ def _write_mapping(target: Path, data: dict) -> None:
             temporary.unlink(missing_ok=True)
 
 
-def _protected_mapping(data: dict, decoded: dict) -> dict:
+def _protected_mapping(data: dict, decoded: dict, unreadable: dict | None = None) -> dict:
     disk = copy.deepcopy(data)
     if os.name != "nt":
         return disk
     for path, section in _credential_sections(disk):
-        if not section.get("api_key"):
+        key = section.get("api_key")
+        if not key:
+            # 未重新填写新密钥时保留原电脑的密文，避免保存其他设置意外抹除。
+            if unreadable and path in unreadable:
+                section.pop("api_key", None)
+                section["api_key_dpapi"] = unreadable[path]
             continue
-        key = section.pop("api_key")
+        section.pop("api_key", None)
         prior_key, encrypted = decoded.get(path, (None, None))
         section["api_key_dpapi"] = encrypted if prior_key == key else windows_data.protect(key)
     return disk
 
 
-def save_config(data: dict, path: str | Path | None = None) -> dict:
-    """原子保存磁盘配置，返回解密后的运行配置。"""
+def minimal_config_patch(candidate: dict, touched: dict | None = None,
+                         defaults: dict = DEFAULTS) -> dict:
+    """剔除未修改且与 DEFAULTS 相同的条目，仅保留自定义键、变更键与本次显式写入键。"""
+    def _prune(node: dict, base: dict, explicit) -> dict:
+        out: dict = {}
+        explicit_map = explicit if isinstance(explicit, dict) else {}
+        for key, value in node.items():
+            if key not in base:
+                out[key] = copy.deepcopy(value)
+                continue
+            default_val = base[key]
+            explicit_child = explicit_map.get(key)
+            if isinstance(value, dict) and isinstance(default_val, dict):
+                child = _prune(value, default_val, explicit_child)
+                if child:
+                    out[key] = child
+            elif (explicit_child is True
+                  or value != default_val
+                  or type(value) is not type(default_val)):
+                out[key] = copy.deepcopy(value)
+        return out
+
+    pruned = _prune(candidate, defaults, touched)
+    # 若 translator.llm 存在任一落盘项，保留 vendor 防止加载时被 _migrate_legacy_llm 误判为旧版配置。
+    llm = (pruned.get("translator") or {}).get("llm") if isinstance(pruned.get("translator"), dict) else None
+    if isinstance(llm, dict) and "vendor" not in llm:
+        src_llm = (candidate.get("translator") or {}).get("llm") if isinstance(candidate.get("translator"), dict) else None
+        if isinstance(src_llm, dict) and "vendor" in src_llm:
+            llm["vendor"] = src_llm["vendor"]
+    return pruned
+
+
+def save_config(data: dict, path: str | Path | None = None, *,
+                prune_defaults: bool = False, touched: dict | None = None) -> dict:
+    """原子保存磁盘配置，返回解密后的运行配置。
+
+    prune_defaults=True 时仅将与 DEFAULTS 存在差异的项及显式变更键落盘，
+    避免将未修改的内置默认值固化写入 config.yaml，同时返回与 DEFAULTS 合并后的完整运行快照。
+    """
     target = Path(path) if path is not None else default_config_path()
     with _save_lock:
         existing = _read_mapping(target)
-        _, decoded = _decode_credentials(existing)
-        merged = deep_merge(existing, copy.deepcopy(data))
-        _write_mapping(target, _protected_mapping(merged, decoded))
+        _, decoded, unreadable = _decode_credentials(existing, allow_undecodable=True)
+        patch = minimal_config_patch(data, touched) if prune_defaults else copy.deepcopy(data)
+        merged = deep_merge(existing, patch)
+        _write_mapping(target, _protected_mapping(merged, decoded, unreadable))
+        if prune_defaults:
+            return deep_merge(copy.deepcopy(DEFAULTS), merged)
         return merged
 
 
@@ -260,10 +326,10 @@ def load_config(path: str | Path | None = None, *, migrate_credentials: bool = F
     p = Path(path) if path else default_config_path()
     with _save_lock:
         user = _read_mapping(p)
-        needs_migration, decoded = _decode_credentials(user)
+        needs_migration, decoded, unreadable = _decode_credentials(user, allow_undecodable=True)
         if migrate_credentials and needs_migration and os.name == "nt":
             try:
-                _write_mapping(p, _protected_mapping(user, decoded))
+                _write_mapping(p, _protected_mapping(user, decoded, unreadable))
             except OSError:
                 log.warning("暂时无法迁移现有 API 凭据，将在下次保存配置时重试")
     _migrate_legacy_llm(user)

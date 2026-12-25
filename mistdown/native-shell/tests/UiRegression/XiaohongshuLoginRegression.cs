@@ -47,7 +47,8 @@ internal static class XiaohongshuLoginRegression
         cancelled.Close();
         check(!await Save(cancelled, true, [Cookie()]) && saved == 1, "已关闭窗口不开始保存会话");
         var douyin = new PlatformConnectionWindow(owner, "douyin", "https://www.douyin.com/", _ => Task.CompletedTask);
-        check(((Button)douyin.FindName("UseVideoButton")).Visibility == Visibility.Collapsed && douyin.Width == 520,
+        var expectedQrWidth = Math.Min(520, Math.Max(380, MainWindow.GetMonitorWorkArea(owner).Width - 24));
+        check(((Button)douyin.FindName("UseVideoButton")).Visibility == Visibility.Collapsed && Math.Abs(douyin.Width - expectedQrWidth) < 1,
             "抖音先扫码，首页登录后再展开选视频");
         douyin.Close();
     }

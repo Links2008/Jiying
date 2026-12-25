@@ -5,14 +5,21 @@ namespace Jiying.Desktop;
 internal sealed class TaskListViewModel
 {
     private readonly Dictionary<string, TaskItem> _taskCards = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _submitted = new(StringComparer.Ordinal);
     public ObservableCollection<TaskItem> QueueTasks { get; } = [];
     public ObservableCollection<TaskItem> DoneTasks { get; } = [];
     public bool HasLoaded { get; private set; }
     public bool Contains(string id) => _taskCards.ContainsKey(id);
+    public void MarkSubmitted(string id)
+    {
+        if (!string.IsNullOrWhiteSpace(id) && (!_taskCards.TryGetValue(id, out var task) || !task.IsTerminal))
+            _submitted.Add(id);
+    }
     public void Clear()
     {
         HasLoaded = false;
         _taskCards.Clear();
+        _submitted.Clear();
         QueueTasks.Clear();
         DoneTasks.Clear();
     }
@@ -27,11 +34,13 @@ internal sealed class TaskListViewModel
 
     public void Apply(TaskSnapshot snapshot, string[]? ids, IReadOnlySet<string> changed, Action<TaskItem> completed)
     {
-        var incoming = snapshot.Items.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var incoming = new Dictionary<string, TaskItem>(snapshot.Items.Count, StringComparer.Ordinal);
+        foreach (var item in snapshot.Items)
+            incoming[item.Id] = item;
         if (ids is null)
         {
             var visible = new List<TaskItem>(incoming.Count);
-            foreach (var item in snapshot.Items)
+            foreach (var item in incoming.Values)
             {
                 if (!changed.Contains(item.Id)) visible.Add(UpdateTaskCard(item, completed));
                 else if (_taskCards.TryGetValue(item.Id, out var current)) visible.Add(current);
@@ -74,7 +83,9 @@ internal sealed class TaskListViewModel
     {
         foreach (var artifact in item.Artifacts) artifact.TaskId = item.Id;
         _taskCards.TryGetValue(item.Id, out var task);
-        var notify = HasLoaded && item.Status == "completed" && task?.Status != "completed";
+        var seen = _submitted.Contains(item.Id) || task is { IsTerminal: false };
+        var notify = (HasLoaded || seen) && item.Status == "completed" && task?.Status != "completed";
+        if (item.IsTerminal) _submitted.Remove(item.Id);
         if (task is null) _taskCards[item.Id] = task = item;
         else task.RefreshFrom(item);
         if (notify) completed(task);
@@ -99,19 +110,57 @@ internal sealed class TaskListViewModel
 
     internal static void SyncTasks(ObservableCollection<TaskItem> target, IReadOnlyList<TaskItem> items)
     {
-        var ids = items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        // 高频轮询快路径：任务数量与顺序完全未变时零集合分配、原地增量刷新。
+        if (target.Count == items.Count)
+        {
+            var sameOrder = true;
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (!string.Equals(target[i].Id, items[i].Id, StringComparison.Ordinal))
+                {
+                    sameOrder = false;
+                    break;
+                }
+            }
+            if (sameOrder)
+            {
+                for (var i = 0; i < items.Count; i++)
+                    if (!ReferenceEquals(target[i], items[i])) target[i].RefreshFrom(items[i]);
+                return;
+            }
+        }
+
+        var ids = new HashSet<string>(items.Count, StringComparer.Ordinal);
+        for (var i = 0; i < items.Count; i++) ids.Add(items[i].Id);
         for (var index = target.Count - 1; index >= 0; index--)
             if (!ids.Contains(target[index].Id)) target.RemoveAt(index);
 
-        var existing = target.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        // 维护 ID -> 当前索引映射，将移动定位从 O(N) IndexOf 降为 O(1) 查表。
+        var indexById = new Dictionary<string, int>(target.Count, StringComparer.Ordinal);
+        for (var i = 0; i < target.Count; i++)
+            indexById[target[i].Id] = i;
+
         for (var index = 0; index < items.Count; index++)
         {
             var item = items[index];
-            if (!existing.TryGetValue(item.Id, out var current)) target.Insert(index, item);
+            if (!indexById.TryGetValue(item.Id, out var currentIndex))
+            {
+                target.Insert(index, item);
+                indexById[item.Id] = index;
+                for (var j = index + 1; j < target.Count; j++)
+                    indexById[target[j].Id] = j;
+            }
             else
             {
-                if (!ReferenceEquals(target[index], current))
-                    target.Move(target.IndexOf(current), index);
+                var current = target[currentIndex];
+                if (currentIndex != index)
+                {
+                    target.Move(currentIndex, index);
+                    var lo = Math.Min(currentIndex, index);
+                    var hi = Math.Max(currentIndex, index);
+                    for (var j = lo; j <= hi; j++)
+                        indexById[target[j].Id] = j;
+                }
                 if (!ReferenceEquals(current, item)) current.RefreshFrom(item);
             }
         }

@@ -1,13 +1,13 @@
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using System.Text.Json;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 using Windows.Storage;
-using Windows.Storage.Streams;
 
 namespace Jiying.Desktop;
 
@@ -32,34 +32,54 @@ internal static class FrameOcr
             try
             {
                 var engine = CreateEngine();
-                await SendAsync(writer, new { protocol = Protocol, ok = true, max_dimension = OcrEngine.MaxImageDimension });
+                using (var initTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+                    await SendAsync(writer, new
+                    {
+                        protocol = Protocol,
+                        ok = true,
+                        max_dimension = OcrEngine.MaxImageDimension,
+                        formats = new[] { "bgra8", "gray8" },
+                    }, initTimeout.Token);
                 var header = new byte[24];
                 byte[] pixels = [];
                 while (true)
                 {
-                    await pipe.ReadExactlyAsync(header);
+                    using var frameTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+                    await pipe.ReadExactlyAsync(header, frameTimeout.Token);
                     var id = BinaryPrimitives.ReadUInt32LittleEndian(header);
                     var pts = BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(4));
                     var width = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(12));
                     var height = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(16));
                     var size = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(20));
                     if (width == 0 && height == 0 && size == 0) return 0;
+                    var expectedGray = (long)width * height;
+                    var expectedBgra = expectedGray * 4;
+                    var isGray = size == expectedGray;
                     if (pts < 0 || width <= 0 || height <= 0 || width > OcrEngine.MaxImageDimension ||
-                        height > OcrEngine.MaxImageDimension || size > MaxPayload || size != (long)width * height * 4)
+                        height > OcrEngine.MaxImageDimension || size > MaxPayload ||
+                        (!isGray && size != expectedBgra))
                         throw new InvalidDataException("无效的 OCR 帧尺寸或时间戳。");
-                    if (pixels.Length != size) pixels = new byte[size];
-                    await pipe.ReadExactlyAsync(pixels);
-                    using var buffer = new DataWriter();
-                    buffer.WriteBytes(pixels);
-                    using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(buffer.DetachBuffer(),
-                        BitmapPixelFormat.Bgra8, width, height, BitmapAlphaMode.Ignore);
+                    if (pixels.Length < size) pixels = new byte[size];
+                    await pipe.ReadExactlyAsync(pixels.AsMemory(0, size), frameTimeout.Token);
+                    var pixelFormat = isGray ? BitmapPixelFormat.Gray8 : BitmapPixelFormat.Bgra8;
+                    using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(0, size),
+                        pixelFormat, width, height, BitmapAlphaMode.Ignore);
                     var lines = await ReadLinesAsync(engine, bitmap);
-                    await SendAsync(writer, new { ok = true, frame_id = id, pts_ms = pts, lines });
+                    using var writeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                    await SendAsync(writer, new { ok = true, frame_id = id, pts_ms = pts, lines }, writeTimeout.Token);
                 }
             }
             catch (Exception error)
             {
-                if (pipe.IsConnected) await SendAsync(writer, Failure(error));
+                if (pipe.IsConnected)
+                {
+                    try
+                    {
+                        using var failTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                        await SendAsync(writer, Failure(error), failTimeout.Token);
+                    }
+                    catch (Exception) { }
+                }
                 return 1;
             }
         }
@@ -90,7 +110,8 @@ internal static class FrameOcr
             var (language, english) = ProbeLanguage();
             return english ? "" : $"英语 OCR 组件不可用，当前使用 {language}。可在 Windows 语言设置中安装。";
         }
-        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException
+            or TypeLoadException or FileNotFoundException or PlatformNotSupportedException or UnauthorizedAccessException or ArgumentException)
         {
             return "Windows 文字识别不可用。请检查系统语言组件。";
         }
@@ -117,8 +138,11 @@ internal static class FrameOcr
     private static object Failure(Exception error) =>
         new { protocol = Protocol, ok = false, error = error.Message, code = error.GetType().Name };
 
-    private static Task SendAsync(StreamWriter writer, object payload) =>
-        writer.WriteLineAsync(JsonSerializer.Serialize(payload, PipeJson));
+    private static async Task SendAsync(StreamWriter writer, object payload, CancellationToken token = default)
+    {
+        await writer.WriteLineAsync(JsonSerializer.Serialize(payload, PipeJson).AsMemory(), token);
+        await writer.FlushAsync(token);
+    }
 
     private static OcrEngine CreateEngine()
     {
@@ -139,6 +163,8 @@ internal static class FrameOcr
             var source = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(file));
             using var stream = await source.OpenReadAsync();
             var decoder = await BitmapDecoder.CreateAsync(stream);
+            if (decoder.PixelWidth > OcrEngine.MaxImageDimension || decoder.PixelHeight > OcrEngine.MaxImageDimension)
+                continue;
             using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
             var rows = await ReadLinesAsync(engine, bitmap);
             if (rows.Count > 0) results[number] = rows;

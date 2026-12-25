@@ -15,7 +15,8 @@ def notify_completed(task_id: str, title: str) -> None:
     if os.name != 'nt' or not getattr(sys, 'frozen', False):
         return
     try:
-        settings = Path(os.environ.get('LOCALAPPDATA', '')) / 'Jiying' / 'native-ui.json'
+        local = os.environ.get('LOCALAPPDATA') or str(Path.home())
+        settings = Path(local) / 'Jiying' / 'native-ui.json'
         if settings.is_file() and json.loads(settings.read_text(encoding='utf-8')).get('notify', True) is False:
             return
         executable = app_root().parent / 'Jiying.Native.exe'

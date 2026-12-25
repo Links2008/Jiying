@@ -8,8 +8,6 @@ from pathlib import Path
 
 
 def decode_audio(path: Path, config, check_cancel=None):
-    import numpy as np
-
     raw = None
     if check_cancel:
         check_cancel()
@@ -23,6 +21,12 @@ def decode_audio(path: Path, config, check_cancel=None):
         raw = _resample(path, config, check_cancel)
     if check_cancel:
         check_cancel()
+    return pcm_to_float32(raw)
+
+
+def pcm_to_float32(raw: bytes):
+    import numpy as np
+
     audio = np.frombuffer(raw, dtype="<i2").astype(np.float32)
     audio *= 1.0 / 32768.0
     return audio

@@ -6,10 +6,13 @@ import errno
 import json
 import lzma
 import os
+import shutil
 import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
+
+from ..core.paths import replace_with_retry
 
 _NAMES = {'cublas64_12.dll', 'cublasLt64_12.dll'}
 _CHUNK = 1024 * 1024
@@ -116,8 +119,14 @@ def _restore(bundle, target, record, check_cancel):
                     output.write(chunk)
         if size != record['size'] or digest.hexdigest() != record['sha256']:
             raise RuntimeError('随包 CUDA 库内容校验失败，请重新安装')
+        try:
+            free = shutil.disk_usage(target.parent).free
+            if free < record['size'] + 64 * 1024 * 1024:
+                raise RuntimeError(f'磁盘空间不足，需要至少 {(record["size"] + 64 * 1024 * 1024) // (1024 * 1024)} MB 可用空间')
+        except OSError:
+            pass
         _check(check_cancel)
-        os.replace(temporary, target)
+        replace_with_retry(temporary, target)
     except InterruptedError:
         raise
     except (OSError, lzma.LZMAError) as exc:

@@ -1,6 +1,7 @@
 """领取任务后应使用当次快照和产物路径，共享路径别名不能绕过文件保护。"""
 from api_test_support import route_endpoint
 
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -52,8 +53,9 @@ def test_file_operation_preserves_terminal_result_current_at_claim(context, monk
     after_first_task_read(context, monkeypatch, lambda: context.store.update_task(
         context.task["id"], status="cancelled", error="新的渲染结果", finished_at="新的完成时间"))
     if operation == "save":
+        revision = hashlib.sha256(context.path.read_bytes()).hexdigest()
         endpoint(context, "/api/v1/artifacts/{aid}/content", "PUT")(
-            context.artifact["id"], server.SubtitleIn(text=EDITED))
+            context.artifact["id"], server.SubtitleIn(text=EDITED, revision=revision))
     elif operation == "partial_delete":
         endpoint(context, "/api/v1/tasks/{tid}/artifacts", "DELETE")(
             context.task["id"], kind="subtitle")
@@ -102,7 +104,8 @@ def test_subtitle_save_rechecks_owned_artifact_after_claim(context, monkeypatch,
     after_first_task_read(context, monkeypatch, alter)
     save = endpoint(context, "/api/v1/artifacts/{aid}/content", "PUT")
     if change == "path_moved":
-        result = save(context.artifact["id"], server.SubtitleIn(text=EDITED))
+        revision = hashlib.sha256(context.path.read_bytes()).hexdigest()
+        result = save(context.artifact["id"], server.SubtitleIn(text=EDITED, revision=revision))
         assert result["path"] == str(moved)
         assert moved.read_text(encoding="utf-8-sig") == EDITED
         assert not context.path.exists()

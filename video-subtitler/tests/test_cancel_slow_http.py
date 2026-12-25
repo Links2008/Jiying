@@ -118,6 +118,9 @@ def test_cancel_api_stops_actual_slow_transfer(tmp_path, monkeypatch, rpc_availa
             assert duplicate.json()["id"] == task["id"]
             assert len(app.state.runtime.store.list_tasks()) == 1
             wait_for(lambda: state["sent"] >= 65536)
+            if rpc_available:
+                active = rpc._call("tellActive", [["gid"]])
+                assert len(active) == 1 and active[0]["gid"]
             started = time.monotonic()
             cancellation = api.post(f"/api/v1/tasks/{task['id']}/cancel")
             assert cancellation.status_code == 200, cancellation.text
@@ -130,8 +133,7 @@ def test_cancel_api_stops_actual_slow_transfer(tmp_path, monkeypatch, rpc_availa
             if rpc_available:
                 assert rpc._call("tellActive", []) == []
                 assert rpc._call("tellWaiting", [0, 10]) == []
-                stopped = rpc._call("tellStopped", [0, 10])
-                assert stopped and all(job["status"] == "removed" for job in stopped)
+                assert rpc._call("tellStopped", [0, 10]) == []
             partial_dir = app.state.runtime.runner._data / "tmp" / task["id"]
             def sizes():
                 return {p.name: p.stat().st_size for p in partial_dir.rglob("*") if p.is_file()}

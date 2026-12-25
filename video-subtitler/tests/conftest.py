@@ -14,7 +14,7 @@ def isolated_app_data(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "default_config_path", lambda: tmp_path / "config.yaml")
     monkeypatch.setattr(server, "_ensure_aria2c", lambda *_: None)
     monkeypatch.setattr(ytdlp_updater, "activate_vendored", lambda: None)
-    monkeypatch.setattr(ytdlp_updater, "auto_update", lambda *_: None)
+    monkeypatch.setattr(ytdlp_updater, "check_periodic", lambda *_: None)
     monkeypatch.setattr(huggingface_hub, 'try_to_load_from_cache', lambda *a, **k: None)
 
 

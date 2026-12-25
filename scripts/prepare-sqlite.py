@@ -16,8 +16,20 @@ def prepare(folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     archive = folder / "sqlite-3540100.zip"
     if not archive.is_file():
-        with urlopen(URL, timeout=30) as response:
-            payload = response.read(4 * 1024 * 1024)
+        import time
+        last_error = None
+        payload = None
+        for attempt in range(3):
+            try:
+                with urlopen(URL, timeout=30) as response:
+                    payload = response.read(4 * 1024 * 1024)
+                break
+            except OSError as exc:
+                last_error = exc
+                if attempt < 2:
+                    time.sleep(1.5 * (attempt + 1))
+        if payload is None:
+            raise RuntimeError(f"下载 SQLite 发布包失败，请检查网络或代理设置：{last_error}") from last_error
         if hashlib.sha3_256(payload).hexdigest() != SHA3:
             raise RuntimeError("SQLite 发布包校验失败")
         archive.write_bytes(payload)

@@ -9,8 +9,11 @@ import re
 import tempfile
 import unicodedata
 import wave
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from ..core.paths import replace_with_retry
 
 log = logging.getLogger(__name__)
 
@@ -56,38 +59,72 @@ class Segment:
     text: str
 
 
-def _sentence_finished(text: str) -> bool:
-    """句末引号不妨碍断句；小数、常见称谓和字母缩写不作为句末。"""
-    text = text.rstrip().rstrip('"\'”’」』）)]}')
-    if text.endswith(tuple("。！？!?；;")):
-        return True
-    if not text.endswith("."):
-        return False
-    last = text.split()[-1].lower()
-    return last not in {"mr.", "mrs.", "ms.", "dr.", "prof.", "sr.", "jr.",
-                        "e.g.", "i.e.", "vs.", "etc."} and not re.fullmatch(r"(?:[a-z]\.)+", last)
+from .text_breaks import (
+    ATTACHED_LEFT as _ATTACHED_LEFT,
+    ATTACHED_RIGHT as _ATTACHED_RIGHT,
+    CLAUSE_END_CHARS as _CLAUSE_END_CHARS,
+    CLAUSE_START_RE as _CLAUSE_START,
+    _bracket_depths,
+    is_bad_speech_pause_cut as _is_bad_speech_pause_cut,
+    is_sentence_finished as _sentence_finished,
+    score_speech_boundary as _score_speech_boundary,
+)
 
 
 def _join_speech_tokens(tokens) -> str:
     """无原文时保留已有空格，并在分离的西文词之间补空格。"""
-    text = ""
+    parts = []
     for token in tokens:
         if not token:
             continue
-        if (text and (text[-1].isalnum() or text[-1] in ",.!?;:") and token[0].isalnum()
-                and unicodedata.east_asian_width(text[-1]) not in "WF"
+        previous = parts[-1][-1] if parts else ""
+        if (previous and (previous.isalnum() or previous in ",.!?;:") and token[0].isalnum()
+                and unicodedata.east_asian_width(previous) not in "WF"
                 and unicodedata.east_asian_width(token[0]) not in "WF"):
-            text += " "
-        text += token
-    return text.strip()
+            parts.append(" ")
+        parts.append(token)
+    return "".join(parts).strip()
 
 
-def _timed_word_segments(text: str, words, word_sink: list[Segment] | None = None) -> list[Segment] | None:
+def _speech_width(text: str) -> int:
+    return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text)
+
+
+_SHORT_REPLIES = {"好", "好的", "对", "嗯", "是", "是的", "没错", "谢谢", "再见", "收到",
+                  "yes", "no", "yeah", "okay", "ok", "right", "thanks", "thank you", "bye"}
+
+
+def _is_short_reply(text: str) -> bool:
+    return text.strip().casefold().strip('。.!！？?；;…“”"') in _SHORT_REPLIES
+
+
+def join_short_dialogue_tails(segments: list[Segment]) -> list[Segment]:
+    """把识别器另起一条的短句尾接回原句，使用前后两条的原始起止时间。"""
+    out: list[Segment] = []
+    for segment in segments:
+        tail = segment.text.strip()
+        if out and tail:
+            previous = out[-1]
+            width = _speech_width(tail)
+            previous_width = _speech_width(previous.text)
+            if (0 <= segment.start - previous.end <= .28 and segment.end - segment.start <= 1.15
+                    and segment.end - previous.start <= 7.2 and width <= 14 and len(tail.split()) <= 3
+                    and not _sentence_finished(previous.text) and previous_width >= 14
+                    and not _is_short_reply(tail) and not tail.startswith(("-", "—", "[", "【"))
+                    and previous_width + width <= 88):
+                out[-1] = Segment(previous.start, segment.end, _join_speech_tokens((previous.text.rstrip(), tail)))
+                continue
+        out.append(segment)
+    return out
+
+
+def _timed_word_segments(text: str, words, word_sink: list[Segment] | None = None, *,
+                         split_at: set[float] | None = None) -> list[Segment] | None:
     """按真实词时间、句末和停顿分段；无法完整对齐时保留调用方的整段结果。
 
     云端词表可能省略标点，因此把词逐一对齐到原文后再切片，不能用词表
-    覆盖原文。无标点长句最多约 6 秒或 32 个汉字，并始终在词边界切分。
-    宽度控制在字幕单行内，避免后续排版再次按字数估算字幕起止时间。
+    覆盖原文。接近 6 秒或 32 个汉字时，先查看后面是否只剩很短的句尾；
+    需要拆分的长句优先从分句标点或停顿下刀，始终使用真实词时间。
     此处不判断说话人身份；没有停顿或标点的换人需要专门的说话人识别。
     """
     if not isinstance(words, (list, tuple)) or not words:
@@ -105,9 +142,20 @@ def _timed_word_segments(text: str, words, word_sink: list[Segment] | None = Non
             start, end = float(get("start")), float(get("end"))
         except (TypeError, ValueError):
             return None
-        if (not math.isfinite(start) or not math.isfinite(end) or start < 0 or end < start
-                or (timed and (start < timed[-1][1] or end < timed[-1][2]))):
+        if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end < start:
             return None
+        if timed:
+            prev_start, prev_end = timed[-1][1], timed[-1][2]
+            # 容忍 Whisper DTW 对齐与长音频跨段接缝中短词微抖动（start <=120ms, end <=350ms）并平滑单调钳制，
+            # 避免 1~8 小时数万词因单点 60ms 抖动导致全片词对齐退化。
+            if prev_start - start > 0.12 or prev_end - end > 0.35:
+                return None
+            if start < prev_start:
+                start = prev_start
+            if end < prev_end:
+                end = prev_end
+            if end < start:
+                end = start
         timed.append((token, start, end))
     if not timed:
         return None
@@ -116,48 +164,166 @@ def _timed_word_segments(text: str, words, word_sink: list[Segment] | None = Non
         text = _join_speech_tokens(token for token, _, _ in timed)
     boundaries = [0]
     cursor = 0
+    quote_open = False
     for i, (token, _, _) in enumerate(timed):
         token = token.strip()
         pos = text.find(token, cursor)
+        gap = text[cursor:pos] if pos >= 0 else ""
         if pos < 0 or any(not ch.isspace() and not unicodedata.category(ch).startswith("P")
-                          for ch in text[cursor:pos]):
+                          for ch in gap):
             return None
+        quote_open ^= gap.count('"') % 2 == 1
         if i:
             cut = pos
+            opening_quote = quote_open
             # 原文额外提供的前置引号归给下一句，句末标点仍归给上一句。
             while cut > cursor:
                 ch = text[cut - 1]
                 opening = ch in "“‘「『（([{"
-                opening = opening or ch == '"' and text[:cut].count('"') % 2 == 1
+                opening = opening or ch == '"' and opening_quote
                 if not ch.isspace() and not opening:
                     break
+                if ch == '"':
+                    opening_quote = not opening_quote
                 cut -= 1
             boundaries.append(cut)
+        quote_open ^= token.count('"') % 2 == 1
         cursor = pos + len(token)
     if any(not ch.isspace() and not unicodedata.category(ch).startswith("P") for ch in text[cursor:]):
         return None
     boundaries.append(len(text))
     out: list[Segment] = []
     first = 0
+    finish_at = -1
+    widths = [0]
+    for left, right in zip(boundaries, boundaries[1:]):
+        widths.append(widths[-1] + _speech_width(text[left:right]))
+    bracket_depths = _bracket_depths(text)
 
     def emit(last: int) -> None:
         out.append(Segment(timed[first][1], timed[last][2],
                            text[boundaries[first]:boundaries[last + 1]].strip()))
 
+    def can_cut(last: int) -> bool:
+        return last == len(timed) - 1 or timed[last + 1][1] >= timed[last][2]
+
+    def word_gap(index: int) -> float:
+        return timed[index][1] - timed[index - 1][2]
+
+    def dialogue_break(index: int) -> bool:
+        if split_at and (timed[index][1] in split_at or timed[index - 1][2] in split_at):
+            return True
+        gap = word_gap(index)
+        if gap >= 0.85 - 1e-6:
+            return True
+        if gap < 0.58 - 1e-6:
+            return False
+        # 中等停顿（0.58~0.85s）：若左侧极短未完结或明显是黏着词/半句，不强行劈开造成误断。
+        left_piece = text[boundaries[first]:boundaries[index]]
+        right_piece = text[boundaries[index]:boundaries[min(len(timed), index + 3)]]
+        if (widths[index] - widths[first] <= 8
+                and not _sentence_finished(left_piece)
+                and not left_piece.rstrip().endswith(tuple(_CLAUSE_END_CHARS))):
+            return False
+        if _is_bad_speech_pause_cut(left_piece, right_piece, timed[index - 1][0], timed[index][0]):
+            return False
+        return True
+
+    def nearby_finish(index: int, max_width: int = 70) -> int:
+        for last in range(index, min(index + 14, len(timed))):
+            if (last > index and dialogue_break(last)) or (
+                timed[last][2] - timed[first][1] > 7.5
+                or widths[last + 1] - widths[first] > max_width
+            ):
+                break
+            piece = text[boundaries[first]:boundaries[last + 1]]
+            small_tail = last == len(timed) - 1 and widths[last + 1] - widths[index] <= 10
+            if can_cut(last) and (_sentence_finished(piece) or small_tail):
+                return last
+        return -1
+
+    def earlier_clause(index: int) -> int:
+        best, best_score = index - 1, float("-inf")
+        cur_w = widths[index] - widths[first]
+        # 放宽回溯下限至 20（约 10 汉字 / 20 字符），避免漏掉黄金逗号/从句停顿而被迫在句中硬劈。
+        min_w = 20
+        for last in range(index - 1, first - 1, -1):
+            seg_w = widths[last + 1] - widths[first]
+            if last < index - 1 and seg_w < min_w and timed[last][2] - timed[first][1] < 2.2:
+                break
+            if not can_cut(last) or timed[last][2] <= timed[first][1]:
+                continue
+            left_piece = text[boundaries[first]:boundaries[last + 1]]
+            right_piece = text[boundaries[last + 1]:boundaries[min(len(timed), last + 4)]]
+            gap = word_gap(last + 1)
+            in_b = bracket_depths[boundaries[last + 1]] > 0
+            score = _score_speech_boundary(
+                left_piece, right_piece,
+                timed[last][0], timed[last + 1][0],
+                gap, in_brackets=in_b,
+            )
+            # 偏好靠近 34~54 单行理想宽度，同时避免切出极短碎片（<24）或紧贴超长边缘。
+            if 34 <= seg_w <= 54:
+                score += 1.2
+            elif seg_w < 26:
+                score -= 2.0
+            # 若切点距离末尾极近导致留下孤儿短尾，施加惩罚。
+            if cur_w - seg_w < 8 and last < index - 1:
+                score -= 1.5
+            if score > best_score:
+                best, best_score = last, score
+                if score >= 11.0:
+                    break
+        return best
+
     for i in range(len(timed)):
-        if i > first:
-            candidate = text[boundaries[first]:boundaries[i + 1]].strip()
-            width = sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in candidate)
-            if (timed[i][1] - timed[i - 1][2] >= .6 - 1e-6
-                    or timed[i][2] - timed[first][1] > 6 or width > 64):
-                if timed[i - 1][2] > timed[first][1] and timed[i][1] >= timed[i - 1][2]:
-                    emit(i - 1)
-                    first = i
+        if i > first and timed[i - 1][2] > timed[first][1] and can_cut(i - 1):
+            if dialogue_break(i):
+                emit(i - 1)
+                first = i
+                finish_at = -1
+            else:
+                seg_w = widths[i] - widths[first]
+                prev_piece = text[boundaries[first]:boundaries[i]]
+                next_piece = text[boundaries[i]:boundaries[min(len(timed), i + 3)]]
+                in_b = bracket_depths[boundaries[i]] > 0
+                bad_cut = _is_bad_speech_pause_cut(prev_piece, next_piece, timed[i - 1][0], timed[i][0])
+                # 1) 天然逗号/明显停顿：合起来超单行舒适区（56 宽）时，顺势在此优雅分条，彻底防两排。
+                clean_clause_here = (
+                    not in_b
+                    and not bad_cut
+                    and (
+                        (seg_w >= 28 and prev_piece.rstrip().endswith(tuple(_CLAUSE_END_CHARS)))
+                        or (seg_w >= 38 and word_gap(i) >= 0.32)
+                    )
+                )
+                # 2) 无逗号长句遇到强从句/短语起头（如 because/from/when/但是/因为）：合起来超 68 宽时顺势分条。
+                clean_phrase_here = (
+                    not in_b
+                    and not bad_cut
+                    and seg_w >= 38
+                    and bool(_CLAUSE_START.match(next_piece.lstrip()))
+                )
+                over_soft = (timed[i][2] - timed[first][1] > 6 or widths[i + 1] - widths[first] > 64)
+                if i > finish_at and (over_soft or clean_clause_here or clean_phrase_here):
+                    lookahead_w = 56 if clean_clause_here and not over_soft else (
+                        68 if clean_phrase_here and not over_soft else 70
+                    )
+                    candidate_finish = nearby_finish(i, max_width=lookahead_w)
+                    if candidate_finish >= i:
+                        # 仅当真正触发 over_soft 时才锁定 finish_at，避免逗号处暂合后屏蔽后续合法断点。
+                        if over_soft:
+                            finish_at = candidate_finish
+                    else:
+                        last = (i - 1) if (clean_clause_here or clean_phrase_here) else earlier_clause(i)
+                        emit(last)
+                        first = last + 1
+                        finish_at = -1
         piece = text[boundaries[first]:boundaries[i + 1]]
-        next_clear = i == len(timed) - 1 or timed[i + 1][1] >= timed[i][2]
-        if _sentence_finished(piece) and timed[i][2] > timed[first][1] and next_clear:
+        if _sentence_finished(piece) and timed[i][2] > timed[first][1] and can_cut(i):
             emit(i)
             first = i + 1
+            finish_at = -1
     if first < len(timed):
         if timed[-1][2] > timed[first][1]:
             emit(len(timed) - 1)
@@ -168,6 +334,22 @@ def _timed_word_segments(text: str, words, word_sink: list[Segment] | None = Non
         word_sink.extend(Segment(start, end, text[boundaries[i]:boundaries[i + 1]])
                          for i, (_, start, end) in enumerate(timed))
     return out or None
+
+
+def regroup_timed_dialogue(transcript: Transcript, text: str = "") -> Transcript:
+    """按连续词时重排识别窗口，去掉窗口之间的人为断点。"""
+    if not transcript.words:
+        return transcript
+    # 识别器已单列的应答或显式标记换人，保留边界，避免接成上一句的尾词。
+    split_at = {instant for cue in transcript.segments
+                if _is_short_reply(cue.text) or cue.text.startswith(("- ", "— "))
+                for instant in (cue.start, cue.end)}
+    aligned: list[Segment] = []
+    cues = _timed_word_segments(text, transcript.words, aligned, split_at=split_at)
+    if cues:
+        return Transcript(transcript.language, cues, aligned)
+    log.warning("连续词时间无法完整对齐，保留原识别段落")
+    return Transcript(transcript.language, transcript.segments)
 
 
 def _wav_duration(audio_path: Path | None) -> float:
@@ -212,7 +394,7 @@ def _timed_audio_segments(text: str, words, duration: float,
     return cues
 
 
-def write_json_atomic(path: Path, value: dict) -> None:
+def write_json_atomic(path: Path, value: dict | list, *, publish_guard=nullcontext) -> None:
     """先写临时文件再替换，进程中断不能损坏已有识别检查点。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
@@ -223,10 +405,32 @@ def write_json_atomic(path: Path, value: dict) -> None:
             json.dump(value, stream, ensure_ascii=False, indent=1, allow_nan=False)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        with publish_guard():
+            replace_with_retry(temporary, path)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+_OPENCC_T2S = None
+_OPENCC_MISSING = False
+
+
+def _get_opencc_t2s():
+    global _OPENCC_T2S, _OPENCC_MISSING
+    if _OPENCC_T2S is not None:
+        return _OPENCC_T2S
+    if _OPENCC_MISSING:
+        return None
+    try:
+        from opencc import OpenCC
+        _OPENCC_T2S = OpenCC("t2s")
+        return _OPENCC_T2S
+    except ImportError:
+        _OPENCC_MISSING = True
+        log.info("检测到中文输出，但未安装 opencc，跳过繁简归一化"
+                 "（pip install opencc-python-reimplemented）")
+        return None
 
 
 @dataclass
@@ -244,13 +448,9 @@ class Transcript:
         """
         if not self.language.startswith("zh"):
             return self
-        try:
-            from opencc import OpenCC
-        except ImportError:
-            log.info("检测到中文输出，但未安装 opencc，跳过繁简归一化"
-                     "（pip install opencc-python-reimplemented）")
+        cc = _get_opencc_t2s()
+        if cc is None:
             return self
-        cc = OpenCC("t2s")
         return self.__class__(
             language=self.language,
             segments=[Segment(s.start, s.end, cc.convert(s.text))

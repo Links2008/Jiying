@@ -17,6 +17,20 @@ def client():
     return TestClient(server.create_app(), base_url="http://127.0.0.1", raise_server_exceptions=False)
 
 
+@pytest.mark.parametrize("browser", ["edge", "chrome", "firefox"])
+def test_youtube_choice_survives_restart_and_clear_preserves_global(tmp_path, browser):
+    cookie = tmp_path / "bili.txt"
+    cookie.touch()
+    with client() as api:
+        assert api.post("/api/v1/config", json={"cookies": str(cookie)}).is_success
+        assert api.post("/api/v1/config", json={"youtube_cookies_from_browser": browser}).is_success
+    with client() as reopened:
+        assert reopened.get("/api/v1/config").json()["download"]["youtube_cookies_from_browser"] == browser
+        assert reopened.post("/api/v1/config", json={"youtube_cookies_from_browser": ""}).is_success
+        config = reopened.get("/api/v1/config").json()["download"]
+        assert config["cookies"] == str(cookie) and config["youtube_cookies_from_browser"] == ""
+
+
 def fail_config_write(monkeypatch, target, *, truncate=False):
     write_text = Path.write_text
     replace = config_module.os.replace if hasattr(config_module, "os") else __import__("os").replace

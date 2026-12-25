@@ -6,6 +6,7 @@ MVP 用标准库 sqlite3（PyInstaller 友好、零额外依赖）；
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import threading
@@ -14,6 +15,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from time import monotonic
+
+log = logging.getLogger(__name__)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS task (
@@ -45,6 +48,7 @@ CREATE TABLE IF NOT EXISTS artifact (
     path         TEXT NOT NULL,
     resolution   TEXT DEFAULT '',
     lang         TEXT DEFAULT '',
+    size_bytes   INTEGER DEFAULT -1,
     created_at   TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS download_job (
@@ -69,6 +73,10 @@ CREATE TABLE IF NOT EXISTS cache_entry (
 );
 CREATE INDEX IF NOT EXISTS idx_artifact_task ON artifact(task_id);
 CREATE INDEX IF NOT EXISTS idx_job_task ON download_job(task_id);
+CREATE INDEX IF NOT EXISTS idx_task_created ON task(created_at DESC, id);
+CREATE INDEX IF NOT EXISTS idx_task_url_status ON task(url, status);
+CREATE INDEX IF NOT EXISTS idx_cache_kind ON cache_entry(kind);
+CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache_entry(expires_at);
 """
 
 _RELATIONS = ("task_stage", "artifact", "download_job")
@@ -93,19 +101,45 @@ def _wal_supported(path: Path) -> bool:
         return False
     if os.name == "nt":
         import ctypes
-        return ctypes.windll.kernel32.GetDriveTypeW(path.anchor) == 3
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", winmode=0x800)
+        kernel32.GetDriveTypeW.argtypes = [wintypes.LPCWSTR]
+        kernel32.GetDriveTypeW.restype = wintypes.UINT
+        if kernel32.GetDriveTypeW(path.anchor) != 3:
+            return False
+        # 仅在确认支持 POSIX 共享语义的 NTFS/ReFS 卷上默认开启 WAL；FAT32/exFAT/虚拟盘安全回退 DELETE。
+        kernel32.GetVolumeInformationW.argtypes = [
+            wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
+            ctypes.POINTER(wintypes.DWORD), wintypes.LPWSTR, wintypes.DWORD,
+        ]
+        kernel32.GetVolumeInformationW.restype = wintypes.BOOL
+        fs_name = ctypes.create_unicode_buffer(64)
+        if kernel32.GetVolumeInformationW(path.anchor, None, 0, None, None, None, fs_name, len(fs_name)):
+            if fs_name.value.upper() not in ("NTFS", "REFS"):
+                return False
     return True
 
 
-def _path_identity(path: str) -> tuple[str, str | None, bool]:
-    lexical = Path(os.path.abspath(path))
+def _path_identity_with_size(path: str) -> tuple[str, str | None, bool, int]:
+    """解析路径规范标识并复用同一次 stat() 获取文件大小（失败或 UNC 时为 -1）。"""
+    raw = str(path or "").strip()
+    if raw.startswith(("\\\\", "//")):
+        return os.path.normcase(raw), None, True, -1
+    lexical = Path(os.path.abspath(raw))
     try:
         canonical = lexical.resolve()
         info = canonical.stat()
         fingerprint = f"{info.st_dev:x}:{info.st_ino:x}" if info.st_ino else None
-        return os.path.normcase(str(canonical)), fingerprint, canonical != lexical
+        return os.path.normcase(str(canonical)), fingerprint, canonical != lexical, int(info.st_size)
     except (OSError, RuntimeError, ValueError):
-        return os.path.normcase(str(lexical)), None, True
+        return os.path.normcase(str(lexical)), None, True, -1
+
+
+def _path_identity(path: str) -> tuple[str, str | None, bool]:
+    path_key, file_key, mutable, _ = _path_identity_with_size(path)
+    return path_key, file_key, mutable
 
 # 轻量迁移：新增列（老库自动补齐，避免重建数据）
 _MIGRATIONS = {
@@ -113,10 +147,18 @@ _MIGRATIONS = {
         "output_dir": "TEXT DEFAULT ''",   # 自定义输出目录（空 = 数据目录/library/<任务>）
         "font_name": "TEXT DEFAULT ''",    # 硬字幕字体（空 = ffmpeg 默认）
         "font_size": "INTEGER DEFAULT 0",  # 硬字幕字号（0 = 配置默认值）
+        "subtitle_background_opacity": "INTEGER DEFAULT 0",
+        "subtitle_background_color": "TEXT DEFAULT 'black'",
         "position": "TEXT DEFAULT ''",    # 字幕位置 bottom/middle/top
         "source_lang": "TEXT DEFAULT ''",  # 源语言（空 = 自动检测）
         "outline": "INTEGER DEFAULT 1",    # 硬字幕黑色描边粗细（0-8）
-        "bilingual": "INTEGER DEFAULT 0",  # 双语上下堆叠（上=源语言 下=译文）
+        "bilingual": "INTEGER DEFAULT 0",
+        "bilingual_order": "TEXT DEFAULT ''",
+        "bilingual_bottom_size": "INTEGER DEFAULT 0",
+        "bilingual_bottom_color": "TEXT DEFAULT ''",
+        "bilibili_watermark": "INTEGER DEFAULT 0",
+        "watermark_uploader": "TEXT DEFAULT ''",
+        "subtitle_context": "TEXT DEFAULT ''",
         "person_notes": "INTEGER DEFAULT 0",  # 旧任务默认不添加人名注释
         "audio_subtitles": "INTEGER DEFAULT 1",
         "translate": "INTEGER DEFAULT 1",  # 旧任务沿用原有自动翻译行为
@@ -125,7 +167,10 @@ _MIGRATIONS = {
         "horizontal_offset": "INTEGER DEFAULT 0",
         "enhance": "INTEGER DEFAULT 0",  # 保留历史任务字段，不再创建超分任务
         "enhance_scale": "INTEGER DEFAULT 2",
-    }
+    },
+    "artifact": {
+        "size_bytes": "INTEGER DEFAULT -1",
+    },
 }
 
 
@@ -142,34 +187,69 @@ class Store:
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.Lock()
         self._closed = False
+        self._maintenance_leases: set[str] = set()
+        self._cache_writes = 0
+        self.probe_cache_epoch = 0
         self._reader_state = threading.Condition()
         self._reader_local = threading.local()
         self._readers: dict[threading.Thread, sqlite3.Connection] = {}
         self._active_readers = 0
         self._reader_sweep_at = 0.
+        # 版本 5：任务保存来源字幕上下文。部分版本 4 数据库尚未添加这一列。
+        _SCHEMA_VERSION = 5
         try:
             self._conn.execute("PRAGMA busy_timeout=5000")
             self._conn.execute("PRAGMA foreign_keys=ON")
-            self.wal_enabled = bool(self._path and _wal_supported(self._path) and
-                                    self._conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal")
-            self._conn.executescript(_SCHEMA)
-            with self._conn:
-                self._conn.execute("BEGIN IMMEDIATE")
-                self._migrate_relations()
-                for table, cols in _MIGRATIONS.items():
-                    existing = {r["name"] for r in self._conn.execute(f"PRAGMA table_info({table})")}
-                    for col, ddl in cols.items():
-                        if col not in existing:
-                            self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
-                for statement in _LOCATIONS:
-                    self._conn.execute(statement)
-                # 旧版回退期间可能手工清除关系表行，回到新版时补齐索引。
-                self._conn.execute("DELETE FROM artifact_location WHERE artifact_id NOT IN (SELECT id FROM artifact)")
-                old_paths = self._conn.execute(
-                    "SELECT a.id,a.path FROM artifact a LEFT JOIN artifact_location l ON l.artifact_id=a.id "
-                    "WHERE l.artifact_id IS NULL").fetchall()
-                for row in old_paths:
-                    self._put_location(row["id"], _path_identity(row["path"]))
+            self._conn.execute("PRAGMA temp_store=MEMORY")
+            self.wal_enabled = False
+            if self._path and _wal_supported(self._path):
+                try:
+                    self.wal_enabled = self._conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+                except sqlite3.OperationalError as wal_err:
+                    log.warning("数据库启用 WAL 失败，已自动回退传统回滚日志模式：%s", wal_err)
+            if self.wal_enabled:
+                self._conn.execute("PRAGMA synchronous=NORMAL")
+            schema_ver = self._conn.execute("PRAGMA user_version").fetchone()[0]
+            fast_ok = False
+            if schema_ver >= _SCHEMA_VERSION:
+                tables = {row[0] for row in self._conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()}
+                required = {"task", "artifact_location", "cache_entry", *_RELATIONS}
+                fast_ok = required <= tables and all(
+                    cols.keys() <= {row["name"] for row in self._conn.execute(f"PRAGMA table_info({table})")}
+                    for table, cols in _MIGRATIONS.items()
+                )
+            if fast_ok:
+                # 已核实迁移列，跳过建表及索引重建，仅整理产物索引。
+                with self._conn:
+                    self._conn.execute("DELETE FROM artifact_location WHERE artifact_id NOT IN (SELECT id FROM artifact)")
+                    old_paths = self._conn.execute(
+                        "SELECT a.id,a.path FROM artifact a LEFT JOIN artifact_location l ON l.artifact_id=a.id "
+                        "WHERE l.artifact_id IS NULL").fetchall()
+                    for row in old_paths:
+                        self._put_location(row["id"], _path_identity(row["path"]))
+            else:
+                self._conn.executescript(_SCHEMA)
+                with self._conn:
+                    self._conn.execute("BEGIN IMMEDIATE")
+                    self._migrate_relations()
+                    for table, cols in _MIGRATIONS.items():
+                        existing = {r["name"] for r in self._conn.execute(f"PRAGMA table_info({table})")}
+                        for col, ddl in cols.items():
+                            if col not in existing:
+                                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+                    for statement in _LOCATIONS:
+                        self._conn.execute(statement)
+                    # 旧版回退期间可能手工清除关系表行，回到新版时补齐索引。
+                    self._conn.execute("DELETE FROM artifact_location WHERE artifact_id NOT IN (SELECT id FROM artifact)")
+                    old_paths = self._conn.execute(
+                        "SELECT a.id,a.path FROM artifact a LEFT JOIN artifact_location l ON l.artifact_id=a.id "
+                        "WHERE l.artifact_id IS NULL").fetchall()
+                    for row in old_paths:
+                        self._put_location(row["id"], _path_identity(row["path"]))
+                    if schema_ver < _SCHEMA_VERSION:
+                        self._conn.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
         except BaseException:
             self._conn.close()
             raise
@@ -234,6 +314,7 @@ class Store:
                 # 正常读只由所属线程执行。关库方等所有快照释放后可跨线程关闭。
                 reader = sqlite3.connect(self._path.as_uri() + "?mode=ro", uri=True, timeout=5,
                                          check_same_thread=False)
+                reader.execute("PRAGMA temp_store=MEMORY")
                 reader.row_factory = sqlite3.Row
                 self._reader_local.connection = reader
                 self._readers[threading.current_thread()] = reader
@@ -284,18 +365,26 @@ class Store:
                     outline: int = 1, bilingual: bool = False,
                     translate: bool = True, color: str = "#FFFFFF",
                     vertical_offset: int = 0,
-                    horizontal_offset: int = 0, person_notes: bool = False, audio_subtitles: bool = True) -> dict:
+                    horizontal_offset: int = 0, person_notes: bool = False, audio_subtitles: bool = True,
+                    bilingual_order: str = "", bilingual_bottom_size: int = 0, bilingual_bottom_color: str = "",
+                    bilibili_watermark: bool = False, watermark_uploader: str = "",
+                    subtitle_background_opacity: int = 0, subtitle_background_color: str = "black",
+                    subtitle_context: str = "") -> dict:
         tid = uuid.uuid4().hex[:12]
         self._exec(
             "INSERT INTO task (id, url, url_key, title, status, resolution, target_langs,"
             " subtitle_mode, output_dir, font_name, font_size, position, source_lang,"
-            " outline, bilingual, translate, color, vertical_offset, horizontal_offset, person_notes, audio_subtitles, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " outline, bilingual, translate, color, vertical_offset, horizontal_offset, person_notes, audio_subtitles,"
+            " bilingual_order, bilingual_bottom_size, bilingual_bottom_color, bilibili_watermark, watermark_uploader,"
+            " subtitle_background_opacity, subtitle_background_color, subtitle_context, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (tid, url, url, title, "pending", resolution, ",".join(langs), subtitle_mode,
              str(output_dir or ""), str(font_name or ""), int(font_size or 0),
              str(position or "bottom"), str(source_lang or ""), int(outline or 0),
              int(bool(bilingual)), int(bool(translate)), color,
-             int(vertical_offset), int(horizontal_offset), int(bool(person_notes)), int(bool(audio_subtitles)), _now()),
+             int(vertical_offset), int(horizontal_offset), int(bool(person_notes)), int(bool(audio_subtitles)),
+             bilingual_order, bilingual_bottom_size, bilingual_bottom_color, int(bilibili_watermark), watermark_uploader,
+             subtitle_background_opacity, subtitle_background_color, subtitle_context, _now()),
         )
         return self.get_task(tid)
 
@@ -312,7 +401,7 @@ class Store:
             )
             self._conn.execute(
                 "UPDATE download_job SET status='interrupted'"
-                f" WHERE status IN ('pending','running','created') AND task_id IN ({active})",
+                f" WHERE status IN ('pending','running','created','downloading') AND task_id IN ({active})",
             )
             return self._conn.execute(
                 "UPDATE task SET status='interrupted', error=?, finished_at=?"
@@ -328,14 +417,17 @@ class Store:
         options = ("resolution", "target_langs", "subtitle_mode", "output_dir",
                    "font_name", "font_size", "position", "source_lang", "outline",
                    "bilingual", "translate", "color", "vertical_offset", "horizontal_offset", "person_notes",
-                   "audio_subtitles")
+                   "audio_subtitles", "bilingual_order", "bilingual_bottom_size", "bilingual_bottom_color", "bilibili_watermark",
+                   "watermark_uploader", "subtitle_background_opacity", "subtitle_background_color")
         rows = self._fetchall(
             "SELECT * FROM task WHERE url=? AND id<>?"
             " AND status IN ('pending','running','created') ORDER BY created_at",
             (task["url"], task.get("id", "")),
         )
+        defaults = {"audio_subtitles": 1, "bilingual_order": "", "bilingual_bottom_color": "",
+                    "watermark_uploader": "", "subtitle_background_color": "black"}
         return next((dict(row) for row in rows
-                     if all(row[key] == task.get(key, int(key == "audio_subtitles")) for key in options)), None)
+                     if all(row[key] == task.get(key, defaults.get(key, 0)) for key in options)), None)
 
     def claim_retry(self, task_id: str) -> bool:
         """一次条件更新领取重试，多个请求不能同时启动同一任务。"""
@@ -353,8 +445,29 @@ class Store:
         """原子占用并返回当前终态，防止文件操作恢复过期快照。"""
         return self._claim_snapshot(task_id, retry=False)
 
+    def claim_maintenance_snapshot(self, task_id: str) -> dict | None:
+        """为短时文件维护操作获取内存独占租约，不将数据库终态篡改为 running。"""
+        with self._main_connection():
+            if task_id in self._maintenance_leases:
+                return None
+            row = self._conn.execute("SELECT * FROM task WHERE id=?", (task_id,)).fetchone()
+            if row is None:
+                return None
+            task = dict(row)
+            if task["status"] not in ("completed", "failed", "cancelled", "interrupted"):
+                return None
+            self._maintenance_leases.add(task_id)
+            return task
+
+    def release_maintenance_lease(self, task_id: str) -> None:
+        """释放短时文件维护租约。"""
+        with self._lock:
+            self._maintenance_leases.discard(task_id)
+
     def _claim_snapshot(self, task_id: str, *, retry: bool) -> dict | None:
         with self._main_connection() as conn, conn:
+            if task_id in self._maintenance_leases:
+                return None
             row = self._conn.execute("SELECT * FROM task WHERE id=?", (task_id,)).fetchone()
             if row is None:
                 return None
@@ -369,37 +482,86 @@ class Store:
                 ("pending" if retry else "running", "" if retry else task["error"], task_id,
                  task["status"], task["error"], task["finished_at"]),
             )
-            return task if cursor.rowcount == 1 else None
+            if cursor.rowcount == 1:
+                from ..core import cancel as task_cancel
+                task_cancel.clear(task_id)
+                return task
+            return None
 
     def request_cancel_if_active(self, task_id: str, request_cancel) -> dict | None:
-        """检查当前状态并请求取消，防止任务已结束后旧快照重新置位。"""
+        """在数据库锁内原子检查状态并置位取消标记，锁外终止子进程，避免幽灵取消信号。"""
+        from ..core import cancel as task_cancel
+        procs: list = []
+        invoke_custom = False
         with self._main_connection():
             row = self._conn.execute("SELECT * FROM task WHERE id=?", (task_id,)).fetchone()
             if row is None:
                 return None
             task = dict(row)
-            if task["status"] in ("running", "pending"):
-                request_cancel(task_id)
-            return task
+            should_cancel = task["status"] in ("running", "pending", "created")
+            if should_cancel:
+                if request_cancel is task_cancel.cancel:
+                    procs = task_cancel.mark(task_id)
+                else:
+                    invoke_custom = True
+        if procs:
+            task_cancel.terminate(procs)
+        elif invoke_custom:
+            request_cancel(task_id)
+        return task
 
     def list_tasks(self) -> list[dict]:
         rows = self._fetchall("SELECT * FROM task ORDER BY created_at DESC")
         return [dict(r) for r in rows]
 
+    _TERMINAL = "status IN ('completed','failed','cancelled','interrupted')"
+
+    def finished_task_ids(self) -> list[str]:
+        """确认批量清理时固定记录范围，无需加载各任务的产物。"""
+        with self._reader() as reader:
+            return [row[0] for row in reader.execute(f"SELECT id FROM task WHERE {self._TERMINAL}")]
+
+    def task_page(self, limit: int, after: str, *, include_artifacts: bool):
+        """第一页附带全部非终态任务，后续页按创建时间和编号续读，避免偏移量漂移。"""
+        with self._reader() as reader:
+            terminal = self._TERMINAL
+            total = reader.execute(f"SELECT COUNT(*) FROM task WHERE {terminal}").fetchone()[0]
+            ids = []
+            params = []
+            where = ""
+            if after:
+                cursor = reader.execute("SELECT created_at FROM task WHERE id=?", (after,)).fetchone()
+                if cursor is None:
+                    return None
+                where = " AND (created_at < ? OR (created_at = ? AND id > ?))"
+                params = [cursor[0], cursor[0], after]
+            else:
+                ids = [row[0] for row in reader.execute(f"SELECT id FROM task WHERE NOT ({terminal})")]
+            history = [row[0] for row in reader.execute(
+                f"SELECT id FROM task WHERE {terminal}{where} ORDER BY created_at DESC, id LIMIT ?",
+                (*params, limit + 1))]
+            ids.extend(history[:limit])
+            cards = self._snapshot_rows(reader, tuple(ids), include_artifacts) if ids else []
+            return cards, total, history[limit-1] if len(history) > limit else ""
+
     def task_snapshot(self, ids: tuple[str, ...] = (), *, include_artifacts: bool = False) -> list[dict]:
         """从同一份读取事务批量查询任务及关联行。"""
-        where = f" WHERE t.id IN ({','.join('?' for _ in ids)})" if ids else ""
         with self._reader() as reader:
-            tasks = reader.execute(
-                f"SELECT t.* FROM task t{where} ORDER BY t.created_at DESC, t.id", ids
-            ).fetchall()
-            stages = reader.execute(
-                f"SELECT s.* FROM task_stage s JOIN task t ON t.id=s.task_id{where}"
-                " ORDER BY s.started_at, s.stage", ids
-            ).fetchall()
-            artifacts = reader.execute(
-                f"SELECT a.* FROM artifact a JOIN task t ON t.id=a.task_id{where} ORDER BY a.id", ids
-            ).fetchall() if include_artifacts else ()
+            return self._snapshot_rows(reader, ids, include_artifacts)
+
+    @staticmethod
+    def _snapshot_rows(reader, ids, include_artifacts):
+        where = f" WHERE t.id IN ({','.join('?' for _ in ids)})" if ids else ""
+        tasks = reader.execute(
+            f"SELECT t.* FROM task t{where} ORDER BY t.created_at DESC, t.id", ids
+        ).fetchall()
+        stages = reader.execute(
+            f"SELECT s.* FROM task_stage s JOIN task t ON t.id=s.task_id{where}"
+            " ORDER BY s.started_at, s.stage", ids
+        ).fetchall()
+        artifacts = reader.execute(
+            f"SELECT a.* FROM artifact a JOIN task t ON t.id=a.task_id{where} ORDER BY a.id", ids
+        ).fetchall() if include_artifacts else ()
         items = {row["id"]: dict(row, stages=[]) for row in tasks}
         for row in stages:
             items[row["task_id"]]["stages"].append(dict(row))
@@ -415,23 +577,42 @@ class Store:
         with self._main_connection() as conn, conn:
             self._conn.execute("DELETE FROM task WHERE id=?", (task_id,))
 
+    def delete_tasks(self, task_ids: list[str]) -> None:
+        """在单个数据库事务内批量删除任务记录，避免逐条刷盘。"""
+        unique_ids = list(dict.fromkeys(task_ids))
+        if not unique_ids:
+            return
+        with self._main_connection() as conn, conn:
+            for idx in range(0, len(unique_ids), 500):
+                chunk = unique_ids[idx:idx + 500]
+                placeholders = ",".join("?" for _ in chunk)
+                self._conn.execute(f"DELETE FROM task WHERE id IN ({placeholders})", tuple(chunk))
+
     def update_task(self, task_id: str, **fields) -> None:
         statement = self._task_update_statement(task_id, fields)
         if statement is not None:
             self._exec(*statement)
 
-    def finish_task(self, task_id: str, **fields) -> None:
+    def finish_task(self, task_id: str, *, respect_cancel: bool = False, **fields) -> tuple[str, str]:
         """终态写入和取消清理共用数据库锁，重试只能在两者完成后领取。"""
         from ..core import cancel as task_cancel
         with self._lock:
             try:
                 self._require_open()
+                if respect_cancel and task_cancel.is_cancelled(task_id):
+                    import json
+                    from ..core.errors import AppError, Codes
+                    fields["status"] = "cancelled"
+                    fields["error"] = json.dumps(
+                        AppError(Codes.TASK_CANCELLED, "任务已取消").to_dict(), ensure_ascii=False)
                 with self._conn:
                     statement = self._task_update_statement(task_id, fields)
                     if statement is not None:
                         self._conn.execute(*statement)
+                return str(fields.get("status", "")), str(fields.get("error", ""))
             finally:
-                # 数据库写入失败也必须回收已结束工作线程的取消状态。
+                # 数据库写入失败也必须回收已结束工作线程的取消状态与维护租约。
+                self._maintenance_leases.discard(task_id)
                 task_cancel.clear(task_id)
 
     @staticmethod
@@ -483,20 +664,36 @@ class Store:
 
     def add_artifact(self, task_id: str, kind: str, path: str,
                      resolution: str = "", lang: str = "") -> None:
-        identity = _path_identity(path)
+        path_key, file_key, mutable, size_bytes = _path_identity_with_size(path)
         with self._main_connection() as conn, conn:
             cursor = self._conn.execute(
-                "INSERT INTO artifact (task_id, kind, path, resolution, lang, created_at) VALUES (?,?,?,?,?,?)",
-                (task_id, kind, str(path), resolution, lang, _now()))
-            self._put_location(cursor.lastrowid, identity)
+                "INSERT INTO artifact (task_id, kind, path, resolution, lang, size_bytes, created_at)"
+                " VALUES (?,?,?,?,?,?,?)",
+                (task_id, kind, str(path), resolution, lang, size_bytes, _now()))
+            self._put_location(cursor.lastrowid, (path_key, file_key, mutable))
 
     def move_artifact(self, task_id: str, old_path: str, new_path: str) -> None:
-        identity = _path_identity(new_path)
+        path_key, file_key, mutable, size_bytes = _path_identity_with_size(new_path)
         with self._main_connection() as conn, conn:
-            rows = self._conn.execute("UPDATE artifact SET path=? WHERE task_id=? AND path=? RETURNING id",
-                                      (str(new_path), task_id, str(old_path))).fetchall()
+            rows = self._conn.execute(
+                "UPDATE artifact SET path=?, size_bytes=? WHERE task_id=? AND path=? RETURNING id",
+                (str(new_path), size_bytes, task_id, str(old_path))).fetchall()
             for row in rows:
-                self._put_location(row["id"], identity)
+                self._put_location(row["id"], (path_key, file_key, mutable))
+
+    def update_artifact_size(self, artifact_id: int, size_bytes: int) -> None:
+        """更新单个产物持久化的文件大小（例如字幕编辑器保存后）。"""
+        self._exec("UPDATE artifact SET size_bytes=? WHERE id=?", (int(size_bytes), int(artifact_id)))
+
+    def refresh_artifact_size(self, task_id: str, path: str) -> None:
+        """原地覆盖已登记产物文件后刷新其持久化大小与位置指纹。"""
+        path_key, file_key, mutable, size_bytes = _path_identity_with_size(path)
+        with self._main_connection() as conn, conn:
+            rows = self._conn.execute(
+                "UPDATE artifact SET size_bytes=? WHERE task_id=? AND path=? RETURNING id",
+                (size_bytes, task_id, str(path))).fetchall()
+            for row in rows:
+                self._put_location(row["id"], (path_key, file_key, mutable))
 
     def get_artifact(self, artifact_id: int) -> dict | None:
         row = self._fetchone("SELECT * FROM artifact WHERE id=?", (artifact_id,))
@@ -538,6 +735,48 @@ class Store:
         rows = self._fetchall("SELECT DISTINCT path FROM artifact WHERE task_id<>?", (task_id,))
         return [row["path"] for row in rows]
 
+    def artifact_locations_outside(
+        self,
+        excluded_task_ids: set[str],
+        excluded_artifact_ids: set[int] | None = None,
+    ) -> tuple[list[str], set[str], set[str], set[str], list[str]]:
+        """一次性查询除待删集合外的所有保留产物路径及位置指纹，供批量清理 O(1) 判定。"""
+        excluded_aids = excluded_artifact_ids or set()
+        if not excluded_aids and excluded_task_ids and len(excluded_task_ids) <= 500:
+            placeholders = ",".join("?" for _ in excluded_task_ids)
+            rows = self._fetchall(
+                "SELECT a.id, a.task_id, a.path, l.path_key, l.file_key, l.mutable "
+                "FROM artifact a LEFT JOIN artifact_location l ON l.artifact_id=a.id "
+                f"WHERE a.task_id NOT IN ({placeholders})",
+                tuple(excluded_task_ids),
+            )
+        else:
+            rows = self._fetchall(
+                "SELECT a.id, a.task_id, a.path, l.path_key, l.file_key, l.mutable "
+                "FROM artifact a LEFT JOIN artifact_location l ON l.artifact_id=a.id"
+            )
+        paths: list[str] = []
+        raw_set: set[str] = set()
+        path_keys: set[str] = set()
+        file_keys: set[str] = set()
+        mutable_paths: list[str] = []
+        for row in rows:
+            if row["task_id"] in excluded_task_ids or row["id"] in excluded_aids:
+                continue
+            raw = row["path"]
+            if raw not in raw_set:
+                raw_set.add(raw)
+                paths.append(raw)
+            pk = row["path_key"]
+            if pk:
+                path_keys.add(pk)
+            fk = row["file_key"]
+            if fk:
+                file_keys.add(fk)
+            if row["mutable"]:
+                mutable_paths.append(raw)
+        return paths, raw_set, path_keys, file_keys, mutable_paths
+
     def list_artifacts(self, task_id: str) -> list[dict]:
         rows = self._fetchall(
             "SELECT * FROM artifact WHERE task_id=? ORDER BY id", (task_id,)
@@ -550,10 +789,30 @@ class Store:
             self._exec(f"DELETE FROM artifact WHERE task_id=? AND id IN ({placeholders})",
                        (task_id, *ids))
 
+    def delete_artifacts_batch(self, pairs: list[tuple[str, list[int]]]) -> None:
+        """在单个数据库事务内批量删除多任务的产物记录。"""
+        if not pairs:
+            return
+        with self._main_connection() as conn, conn:
+            for task_id, ids in pairs:
+                if not ids:
+                    continue
+                for idx in range(0, len(ids), 500):
+                    chunk = ids[idx:idx + 500]
+                    placeholders = ",".join("?" for _ in chunk)
+                    self._conn.execute(
+                        f"DELETE FROM artifact WHERE task_id=? AND id IN ({placeholders})",
+                        (task_id, *chunk),
+                    )
+
     # ---- download_job ----
     def add_job(self, job_id: str, task_id: str, **fields) -> None:
-        cols = ["id", "task_id"] + list(fields.keys())
-        vals = [job_id, task_id] + list(fields.values())
+        # 白名单与 download_job 表 DDL 严格一致，防止写入不存在的列或静默丢弃 kind/protocol。
+        allowed = {"kind", "protocol", "backend", "url", "status",
+                   "downloaded", "total", "speed_bps", "backend_job_id"}
+        filtered = {k: v for k, v in fields.items() if k in allowed}
+        cols = ["id", "task_id"] + list(filtered.keys())
+        vals = [job_id, task_id] + list(filtered.values())
         ph = ",".join("?" * len(cols))
         self._exec(f"INSERT INTO download_job ({', '.join(cols)}) VALUES ({ph})", tuple(vals))
 
@@ -571,27 +830,43 @@ class Store:
 
     # ---- cache_entry ----
     def cache_get(self, key: str) -> str | None:
-        """未过期的缓存返回 path，否则 None。"""
+        """未过期的缓存返回 path，否则 None（按绝对 UTC 时间比较，规避跨时区/夏令时偏差）。"""
         row = self._fetchone(
             "SELECT path, expires_at FROM cache_entry WHERE cache_key=?", (key,)
         )
         if not row:
             return None
-        if row["expires_at"] < _now():
-            return None
+        expires_raw = row["expires_at"]
+        try:
+            expires_dt = datetime.fromisoformat(expires_raw)
+            if expires_dt.tzinfo is None:
+                expires_dt = expires_dt.replace(tzinfo=timezone.utc)
+            if expires_dt < datetime.now(timezone.utc):
+                return None
+        except (TypeError, ValueError):
+            if str(expires_raw) < datetime.now(timezone.utc).isoformat(timespec="seconds"):
+                return None
         return row["path"]
 
     def cache_put(self, key: str, kind: str, path: str, ttl_hours: float = 24) -> None:
-        exp = (datetime.now(timezone.utc).astimezone()
-               + timedelta(hours=ttl_hours)).isoformat(timespec="seconds")
-        self._exec(
-            "INSERT INTO cache_entry (cache_key, kind, path, created_at, expires_at)"
-            " VALUES (?,?,?,?,?)"
-            " ON CONFLICT(cache_key) DO UPDATE SET path=excluded.path,"
-            " created_at=excluded.created_at, expires_at=excluded.expires_at",
-            (key, kind, str(path), _now(), exp),
-        )
+        now_utc = datetime.now(timezone.utc)
+        exp = (now_utc + timedelta(hours=ttl_hours)).isoformat(timespec="seconds")
+        with self._main_connection() as conn, conn:
+            self._conn.execute(
+                "INSERT INTO cache_entry (cache_key, kind, path, created_at, expires_at)"
+                " VALUES (?,?,?,?,?)"
+                " ON CONFLICT(cache_key) DO UPDATE SET path=excluded.path,"
+                " created_at=excluded.created_at, expires_at=excluded.expires_at",
+                (key, kind, str(path), _now(), exp),
+            )
+            self._cache_writes += 1
+            if self._cache_writes >= 64:
+                self._cache_writes = 0
+                cutoff = now_utc.isoformat(timespec="seconds")
+                self._conn.execute("DELETE FROM cache_entry WHERE expires_at < ?", (cutoff,))
 
     def cache_purge_kind(self, kind: str) -> None:
         """按类型清空缓存（如登录态变更后丢弃全部 probe 结果）。"""
         self._exec("DELETE FROM cache_entry WHERE kind=?", (kind,))
+        if kind == "probe":
+            self.probe_cache_epoch += 1

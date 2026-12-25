@@ -13,11 +13,70 @@ internal sealed class EngineSession(int processId, int port, string token)
     internal int Port { get; } = port;
     internal string Token { get; } = token;
 
+    internal static string? LocalAppDataPath()
+    {
+        var folder = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(folder)) return folder;
+        var env = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        if (!string.IsNullOrWhiteSpace(env)) return env;
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return string.IsNullOrWhiteSpace(profile) ? null : Path.Combine(profile, "AppData", "Local");
+    }
+
+    internal static string? TryGetProcessImagePath(Process process)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            const uint ProcessQueryLimitedInformation = 0x1000;
+            var handle = OpenProcess(ProcessQueryLimitedInformation, false, process.Id);
+            if (handle != 0)
+            {
+                try
+                {
+                    var buffer = new char[4096];
+                    var size = buffer.Length;
+                    if (QueryFullProcessImageNameW(handle, 0, buffer, ref size) && size > 0)
+                        return new string(buffer, 0, size);
+                }
+                finally { _ = CloseHandle(handle); }
+            }
+        }
+        return process.MainModule?.FileName;
+    }
+
+    internal static string NormalizeComparablePath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (!OperatingSystem.IsWindows()) return full;
+        try
+        {
+            var resolved = File.ResolveLinkTarget(full, returnFinalTarget: true);
+            if (resolved is not null) full = resolved.FullName;
+        }
+        catch { }
+        try
+        {
+            var buffer = new char[4096];
+            var len = GetLongPathNameW(full, buffer, buffer.Length);
+            if (len > 0 && len < buffer.Length) full = new string(buffer, 0, len);
+        }
+        catch { }
+        return full;
+    }
+
+    internal static bool PathsReferToSameFile(string? left, string? right)
+    {
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right)) return false;
+        if (string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase))
+            return true;
+        return string.Equals(NormalizeComparablePath(left), NormalizeComparablePath(right), StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static EngineSession? Read(string executable)
     {
         if (!OperatingSystem.IsWindows()) return null;
         var root = Path.GetDirectoryName(Path.GetFullPath(executable))!;
-        var profile = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        var profile = LocalAppDataPath();
         if (string.IsNullOrWhiteSpace(profile)) return null;
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(root.ToLowerInvariant())));
         var descriptor = Path.Combine(profile, "VideoSubtitler", "runtime", hash + ".json");
@@ -36,8 +95,8 @@ internal sealed class EngineSession(int processId, int port, string token)
                 !json.TryGetProperty("token_dpapi", out var token) || token.ValueKind != JsonValueKind.String)
                 return null;
             using var process = Process.GetProcessById(id);
-            var launched = process.MainModule?.FileName;
-            if (!string.Equals(launched, Path.GetFullPath(executable), StringComparison.OrdinalIgnoreCase))
+            var launched = TryGetProcessImagePath(process);
+            if (!PathsReferToSameFile(launched, executable))
                 return null;
             var clear = Unprotect(Convert.FromBase64String(token.GetString()!));
             try
@@ -88,6 +147,20 @@ internal sealed class EngineSession(int processId, int port, string token)
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CryptUnprotectData(ref DataBlob data, nint description, nint entropy,
         nint reserved, nint prompt, uint flags, out DataBlob output);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern nint OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int processId);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageNameW(nint process, uint flags, [Out] char[] exeName, ref int size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(nint handle);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern int GetLongPathNameW(string shortPath, [Out] char[] longPath, int bufferLength);
 
     [DllImport("kernel32.dll")]
     private static extern nint LocalFree(nint pointer);

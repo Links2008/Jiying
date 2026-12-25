@@ -14,8 +14,34 @@ internal static class Program
             return Task.Run(() => FrameOcr.ScanFileBatchAsync(directory, output)).GetAwaiter().GetResult();
         if (args.Length > 0 && args[0] is "--ocr-worker" or "--ocr-probe" or "--ocr-frames") return 2;
 
-        var app = new App();
-        app.InitializeComponent();
-        return app.Run();
+        var headless = args.Any(a =>
+            a.Equals("--self-test", StringComparison.OrdinalIgnoreCase)
+            || a.Equals("--completion-notify", StringComparison.OrdinalIgnoreCase)
+            || a.Equals("--notification-test", StringComparison.OrdinalIgnoreCase));
+        try
+        {
+            DesktopRendering.Initialize(args);
+            var app = new App();
+            app.InitializeComponent();
+            return app.Run();
+        }
+        catch (Exception error)
+        {
+            DesktopDiagnostics.Write("程序启动失败", error);
+            if (!headless)
+            {
+                try
+                {
+                    System.Windows.MessageBox.Show(
+                        $"即影启动时遇到异常，未能打开主窗口。\n错误类型：{error.GetType().Name}（0x{error.HResult:X8}）\n" +
+                        $"诊断日志：{DesktopDiagnostics.LogPath}\n\n如持续出现，请检查系统是否完整安装或是否被安全软件拦截。",
+                        "即影 · 启动失败",
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Error);
+                }
+                catch { }
+            }
+            return 1;
+        }
     }
 }

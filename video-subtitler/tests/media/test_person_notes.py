@@ -7,7 +7,7 @@ import subprocess
 import pytest
 
 from app.core.config import Config
-from app.services.ass_composer import compose_person_notes, refresh_edited_cards
+from app.services.ass_composer import compose_person_notes, refresh_edited_cards, refresh_edited_plates
 from app.services.ass_document import parse_ass
 from app.services.cuda_overlay import _change_times, stream_plan
 from app.services.media_info import VideoTraits
@@ -16,6 +16,49 @@ from app.services.transcriber import Segment
 from app.services.subtitle_filters import _ass_filter, _subtitle_filter
 from app.services.subtitler import save_srt
 from app.services.visual_names import _different_frame, from_frames
+
+
+def test_bilibili_download_stamp_stays_in_the_upper_right(tmp_path, monkeypatch):
+    import shutil
+
+    from app.models.db import Store
+    from app.pipeline.runner import PipelineRunner
+
+    ffmpeg = os.environ.get("JIYING_TEST_FFMPEG")
+    if not ffmpeg:
+        pytest.skip("需要显式指定真实 FFmpeg")
+    source = tmp_path / "original.mp4"
+    subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=black:s=360x640:d=1",
+                    "-f", "lavfi", "-i", "sine=d=1", "-c:v", "libx264", "-c:a", "aac",
+                    str(source)], check=True)
+    cfg = Config({"paths": {"ffmpeg": ffmpeg}, "render": {"encoder": "libx264"}})
+    store = Store(tmp_path / "tasks.db")
+    runner = PipelineRunner(cfg, store)
+    runner._data = tmp_path / "work"
+
+    def fetch(url, selected, dest, progress, *, task_id):
+        dest.mkdir(parents=True, exist_ok=True)
+        return "ytdlp", [Path(shutil.copyfile(source, dest / source.name))]
+
+    monkeypatch.setattr(runner._router, "download", fetch)
+    for watermark in [False, True]:
+        task = runner.create_task("https://www.bilibili.com/video/BV1test", "best", [], "none",
+                                  output_dir=str(tmp_path / str(watermark)),
+                                  bilibili_watermark=watermark, watermark_uploader="Example UP")
+        runner.run(task)
+        record = next(a for a in store.list_artifacts(task["id"]) if a["kind"] == "video")
+        result = Path(record["path"])
+        pixels = subprocess.check_output([ffmpeg, "-v", "error", "-ss", "0.8", "-i", str(result),
+            "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+        lit = [(i % 360, i // 360) for i, value in enumerate(pixels) if value > 130]
+        if watermark:
+            assert len(lit) > 40 and min(x for x, _ in lit) > 175 and max(y for _, y in lit) < 45
+        else:
+            assert not lit and result.read_bytes() == source.read_bytes()
+        assert subprocess.check_output([ffmpeg, "-v", "error", "-i", str(result),
+            "-map", "0:a:0", "-frames:a", "1", "-f", "s16le", "-"])
+    runner.close()
+    store.close()
 
 
 def test_ass_keeps_dialogue_and_only_adds_first_supported_person(tmp_path):
@@ -201,6 +244,73 @@ def test_bottom_srt_local_canvas_preserves_libass_alpha(tmp_path):
     generated = graph.split("setsar=1,", 1)[1].split(":alpha=1", 1)[0]
     assert any(full) and full[:1920 * 540].count(0) == 1920 * 540
     assert render(540, generated) == full[-1920 * 540:]
+
+
+def test_shifted_large_bilingual_background_stays_inside_vertical_video(tmp_path):
+    ffmpeg = os.environ.get("JIYING_TEST_FFMPEG")
+    if not ffmpeg:
+        pytest.skip("需要真实 FFmpeg")
+    font = "Noto Sans CJK SC"
+    path = compose_person_notes([Segment(0, 2, "这句话需要完整显示。\nKeep the entire sentence visible.")],
+        [], tmp_path / "portrait.ass", font_name=font, font_size=32, bilingual_bottom_size=25,
+        bilingual_bottom_color="#FFD54F", background_opacity=60, aspect=9 / 16, horizontal_offset=-250)
+    pixels = subprocess.check_output([ffmpeg, "-v", "error", "-nostdin", "-filter_threads", "1",
+        "-f", "lavfi", "-i", "color=black@0:s=360x640:d=0.04,format=rgba",
+        "-vf", _ass_filter(path, font) + ":alpha=1,alphaextract",
+        "-frames:v", "1", "-threads:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"], timeout=15)
+    bounds = [(index % 360, index // 360) for index, alpha in enumerate(pixels) if alpha > 80]
+    xs, ys = zip(*bounds)
+    assert len(pixels) == 360 * 640 and len(bounds) > 1000
+    assert 2 < min(xs) < max(xs) < 357 and 2 < min(ys) < max(ys) < 637
+    events = parse_ass(path.read_text(encoding="utf-8"))
+    assert [cue.style for cue in events] == ["SubtitlePlate", "SubtitlePlate", "MainDialogue"]
+    assert all((cue.start_ms, cue.end_ms) == (0, 2000) for cue in events)
+    rows = [line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("Dialogue: ")]
+    assert [row.partition(",")[0] for row in rows] == ["Dialogue: 0", "Dialogue: 0", "Dialogue: 1"]
+
+
+def test_burn_blurs_only_the_plate_behind_sharp_letters(tmp_path):
+    ffmpeg = os.environ.get("JIYING_TEST_FFMPEG")
+    if not ffmpeg:
+        pytest.skip("需要真实 FFmpeg")
+    import re
+
+    video = tmp_path / "pattern.mp4"
+    subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i",
+                    "nullsrc=s=640x360:r=5:d=1,geq=lum='if(lt(mod(X,6),3),72,174)':cb=128:cr=128",
+                    "-c:v", "libx264", "-threads", "1", str(video)], check=True, timeout=15)
+    ass = compose_person_notes([Segment(0, 1, "Sharp subtitle")], [], tmp_path / "plate.ass",
+                               font_name="Arial", font_size=32, outline=0, background_opacity=60)
+    backing = parse_ass(ass.read_text(encoding="utf-8"))[0]
+    y = int(re.search(r"\\pos\(\d+,(\d+)\)", backing.text)[1])
+    config = Config({"paths": {"ffmpeg": ffmpeg}, "render": {"encoder": "libx264"}})
+    output = burn(config, video, ass, tmp_path / "burned.mp4", font_name="Arial")
+    frame = subprocess.check_output([ffmpeg, "-v", "error", "-i", str(output), "-frames:v", "1",
+        "-threads:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"], timeout=15)
+    row = lambda line: frame[640 * line + 295:640 * line + 345]
+    assert max(row(100)) - min(row(100)) > 90
+    assert max(row(y + 3)) - min(row(y + 3)) < 26
+    glyphs = frame[640 * (y + 4):640 * 320]
+    assert sum(value > 235 for value in glyphs) > 200
+
+
+def test_edited_dialogue_resizes_matte_plate_and_reuses_new_timing(tmp_path):
+    source = compose_person_notes([Segment(0, 2, "Short")], [], tmp_path / "source.ass",
+                                  font_name="Arial", background_opacity=65)
+    raw = source.read_text(encoding="utf-8")
+    events = parse_ass(raw)
+    assert len(events) == 3
+    new_text = raw.replace("Short", "A longer caption after editing")
+    new_lines = [line.replace("0:00:02.00", "0:00:03.00") if ",jiying-caption," in line else line
+                 for line in new_text.splitlines()]
+    editable = "\n".join(new_lines) + "\n"
+    source.write_text(editable, encoding="utf-8")
+    rendered = refresh_edited_plates(source, tmp_path / "rerender.ass")
+    updated = parse_ass(rendered.read_text(encoding="utf-8"))
+    assert source.read_text(encoding="utf-8") == editable
+    assert [event.end_ms for event in updated] == [3000, 3000, 3000]
+    assert updated[0].text != events[0].text and updated[1].text != events[1].text
+    assert updated[2].text.endswith("A longer caption after editing")
 
 
 @pytest.mark.parametrize("height", [720, 1080, 2160])

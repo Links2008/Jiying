@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -8,21 +9,88 @@ namespace Jiying.Desktop;
 
 public partial class MainWindow
 {
+    private const string YouTubeEdgeLoginHint =
+        "在即影打开的 Edge 窗口登录并播放原视频。退出该窗口后，点“读取并刷新”。";
     private bool _authRequired;
+    private bool _youtubeLoginControls;
     private CancellationTokenSource? _bilibiliLoginStop;
     internal CancellationTokenSource? BilibiliCancellation => _bilibiliLoginStop;
+    internal Action<Uri> OpenYouTubeVerificationPage { get; set; } = static uri =>
+    {
+        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            throw new InvalidOperationException("无法自动打开默认浏览器，请手动复制链接打开或导入 Cookie 文件。", ex);
+        }
+    };
+    internal Action<Uri> OpenYouTubeEdgeVerificationPage { get; set; } = OpenYouTubeEdgeProfile;
+
+    private static string? FindEdgeExecutable()
+    {
+        var programFolders = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+        };
+        var standard = programFolders.Where(Path.IsPathFullyQualified)
+            .Select(path => Path.Combine(path, "Microsoft", "Edge", "Application", "msedge.exe"))
+            .FirstOrDefault(File.Exists);
+        if (standard is not null) return standard;
+        foreach (var root in new[] { @"HKEY_CURRENT_USER", @"HKEY_LOCAL_MACHINE" })
+        {
+            try
+            {
+                if (Registry.GetValue(root + @"\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe", "", null) is string candidate
+                    && !string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate))
+                    return candidate;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    private static void OpenYouTubeEdgeProfile(Uri uri)
+    {
+        var edge = FindEdgeExecutable()
+            ?? throw new InvalidOperationException("找不到已安装的 Microsoft Edge，可改用系统默认浏览器登录或导入 Cookie 文件。");
+        var engineDir = Path.Combine(AppContext.BaseDirectory, "engine");
+        var dataRoot = File.Exists(Path.Combine(engineDir, "portable.flag"))
+            ? Path.Combine(engineDir, "data")
+            : Path.Combine(EngineSession.LocalAppDataPath()
+                ?? throw new InvalidOperationException("找不到本机应用数据目录。"), "VideoSubtitler");
+        var profile = Path.Combine(dataRoot, "youtube-edge-profile");
+        Directory.CreateDirectory(profile);
+        var start = new ProcessStartInfo(edge) { UseShellExecute = false };
+        start.ArgumentList.Add("--user-data-dir=" + profile);
+        start.ArgumentList.Add("--profile-directory=Default");
+        start.ArgumentList.Add("--no-first-run");
+        start.ArgumentList.Add("--no-default-browser-check");
+        start.ArgumentList.Add(uri.AbsoluteUri);
+        try { using var process = Process.Start(start); }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            throw new InvalidOperationException("无法启动 Microsoft Edge，可改用系统默认浏览器登录或导入 Cookie 文件。", ex);
+        }
+    }
 
     private static bool IsBilibiliUrl(string url) => Uri.TryCreate(NormalizeUrl(url), UriKind.Absolute, out var uri)
         && (uri.Host.Equals("b23.tv", StringComparison.OrdinalIgnoreCase)
             || uri.Host.Equals("bilibili.com", StringComparison.OrdinalIgnoreCase)
             || uri.Host.EndsWith(".bilibili.com", StringComparison.OrdinalIgnoreCase));
 
+    private static Uri? YouTubePage(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+        && uri.UserInfo.Length == 0 && uri.IsDefaultPort
+        && (uri.Host is "youtu.be" or "youtube.com" || uri.Host.EndsWith(".youtube.com", StringComparison.OrdinalIgnoreCase))
+            ? uri : null;
+
     private void SyncLoginControls()
     {
         WithControlLoading(() =>
         {
-            var file = _config.Download.Cookies.Trim();
-            Select(ParseAuthSourceBox, file.Length > 0 ? "file" : _config.Download.CookiesFromBrowser);
+            var file = (_youtubeLoginControls ? _config.Download.YoutubeCookies : _config.Download.Cookies).Trim();
+            var browser = _youtubeLoginControls ? _config.Download.YoutubeBrowser : _config.Download.CookiesFromBrowser;
+            Select(ParseAuthSourceBox, file.Length > 0 ? "file" : browser);
             ParseCookiesFileBox.Text = file;
         });
         var fromFile = Selected(ParseAuthSourceBox) == "file";
@@ -34,16 +102,27 @@ public partial class MainWindow
         if (BilibiliLoginBar is null || ConnectPlatformButton is null || AuthPlatformTitle is null) return;
         var url = NormalizeUrl(UrlBox.Text);
         var bilibili = IsBilibiliUrl(url);
+        var youtube = YouTubePage(url) is not null;
+        if (_youtubeLoginControls != youtube)
+        {
+            _youtubeLoginControls = youtube;
+            SyncLoginControls();
+        }
         var platform = PlatformConnectionWindow.PlatformForUrl(url);
-        BilibiliLoginBar.Visibility = _authRequired && (bilibili || platform is not null)
+        BilibiliLoginBar.Visibility = _authRequired && (bilibili || youtube || platform is not null)
             ? Visibility.Visible : Visibility.Collapsed;
         ConnectBilibiliButton.Visibility = bilibili ? Visibility.Visible : Visibility.Collapsed;
-        ConnectPlatformButton.Visibility = platform is not null ? Visibility.Visible : Visibility.Collapsed;
+        ConnectPlatformButton.Visibility = youtube || platform is not null ? Visibility.Visible : Visibility.Collapsed;
         var name = bilibili ? "B 站" : platform == "douyin" ? "抖音" : "小红书";
-        ConnectPlatformButton.Content = "扫码登录" + name;
+        ConnectPlatformButton.Content = youtube ? "在浏览器验证" : "扫码登录" + name;
         BilibiliLoginAdvanced.Visibility = platform == "xiaohongshu" ? Visibility.Collapsed : Visibility.Visible;
-        AuthPlatformTitle.Text = "连接" + name;
-        ParseAuthHint.Text = "扫码登录后自动继续解析。";
+        if (youtube && _authRequired) BilibiliLoginAdvanced.IsExpanded = true;
+        else if (Equals(BilibiliLoginAdvanced.Header, "登录来源")) BilibiliLoginAdvanced.IsExpanded = false;
+        BilibiliLoginAdvanced.Header = youtube ? "登录来源" : "其他连接方式";
+        AuthPlatformTitle.Text = youtube ? "连接 YouTube" : "连接" + name;
+        ParseAuthHint.Text = youtube
+            ? "在浏览器打开原视频，按 YouTube 提示完成验证。返回即影后选同一浏览器，点“读取并刷新”。"
+            : "扫码登录后自动继续解析。";
     }
 
     private void AccountQuality_Click(object sender, RoutedEventArgs e) =>
@@ -53,6 +132,7 @@ public partial class MainWindow
     {
         _authRequired = true;
         SyncPlatformLoginControls();
+        if (_youtubeLoginControls) return Task.CompletedTask;
         return IsBilibiliUrl(NormalizeUrl(UrlBox.Text)) ? ConnectBilibiliAsync() : ConnectPlatformAsync();
     }
 
@@ -62,6 +142,17 @@ public partial class MainWindow
     private async Task ConnectPlatformAsync()
     {
         var originalUrl = NormalizeUrl(UrlBox.Text);
+        if (YouTubePage(originalUrl) is { } youtube)
+        {
+            if (!_authRequired) return;
+            if (Selected(ParseAuthSourceBox) == "edge")
+            {
+                OpenYouTubeEdgeVerificationPage(youtube);
+                ParseAuthHint.Text = YouTubeEdgeLoginHint;
+            }
+            else OpenYouTubeVerificationPage(youtube);
+            return;
+        }
         var platform = PlatformConnectionWindow.PlatformForUrl(originalUrl);
         if (platform is null) return;
         using var login = CancellationTokenSource.CreateLinkedTokenSource(_windowToken);
@@ -89,7 +180,9 @@ public partial class MainWindow
             if (source != "file") ParseCookiesFileBox.Text = "";
         });
         BrowseCookiesButton.Visibility = ParseCookiesFileBox.Visibility = source == "file" ? Visibility.Visible : Visibility.Collapsed;
-        ParseAuthHint.Text = "登录来源已变更，请点击“读取并刷新”。浏览器需先登录当前网站；读取失败时可连接官网或选择 Cookie 文件。";
+        ParseAuthHint.Text = _youtubeLoginControls
+            ? (source == "edge" ? "点“在浏览器验证”打开即影的 Edge 登录窗口。" : "点“读取并刷新”保存登录来源并重试。")
+            : "请选择已登录当前网站的常规浏览器，点击“读取并刷新”可应用这个通用来源并重试。也可选择 Cookie 文件。";
         _probe = null;
         ProbePanel.Visibility = Visibility.Collapsed;
     }
@@ -123,15 +216,25 @@ public partial class MainWindow
 
     private async Task<bool> SaveLoginAsync()
     {
+        var sequence = _probeSequence;
         var source = Selected(ParseAuthSourceBox);
         var file = source == "file" ? ParseCookiesFileBox.Text.Trim() : "";
         var browser = source == "file" ? "" : source;
         try
         {
-            await _engine.UpdateLoginAsync(file, browser, _windowToken);
-            _config.Download.Cookies = file;
-            _config.Download.CookiesFromBrowser = browser;
-            return true;
+            if (_youtubeLoginControls)
+            {
+                await _engine.UpdateYoutubeLoginAsync(file, browser, _windowToken);
+                _config.Download.YoutubeCookies = file;
+                _config.Download.YoutubeBrowser = browser;
+            }
+            else
+            {
+                await _engine.UpdateLoginAsync(file, browser, _windowToken);
+                _config.Download.Cookies = file;
+                _config.Download.CookiesFromBrowser = browser;
+            }
+            return sequence == _probeSequence;
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return false; }
         catch (Exception ex) { ShowError(ex.Message); return false; }
@@ -168,6 +271,12 @@ public partial class MainWindow
                 BilibiliQrPanel.Visibility = Visibility.Collapsed;
                 BilibiliQrImage.Source = null;
                 if (!await LoadConfigAsync(loginStop.Token)) return;
+                if (ReferenceEquals(_bilibiliLoginStop, loginStop))
+                {
+                    _bilibiliLoginStop = null;
+                    ConnectBilibiliButton.IsEnabled = true;
+                    ConnectBilibiliButton.Content = "连接 B 站";
+                }
                 ParseAuthHint.Text = "B 站已连接，正在刷新画质…";
                 ShowToast("B 站已连接");
                 await ProbeAsync(true);
@@ -175,15 +284,25 @@ public partial class MainWindow
             }
         }
         catch (OperationCanceledException) when (loginStop.IsCancellationRequested)
-        { BilibiliQrStatus.Text = "扫码已结束，点击连接可重新生成二维码。"; }
+        {
+            if (ReferenceEquals(_bilibiliLoginStop, loginStop))
+                BilibiliQrStatus.Text = "扫码已结束，点击连接可重新生成二维码。";
+        }
         catch (Exception ex)
-        { BilibiliQrStatus.Text = "连接失败，请重试。"; ShowError(ex.Message); }
+        {
+            if (ReferenceEquals(_bilibiliLoginStop, loginStop))
+                BilibiliQrStatus.Text = "连接失败，请重试。";
+            ShowError(ex.Message);
+        }
         finally
         {
-            BilibiliQrImage.Source = null;
-            if (ReferenceEquals(_bilibiliLoginStop, loginStop)) _bilibiliLoginStop = null;
-            ConnectBilibiliButton.IsEnabled = true;
-            ConnectBilibiliButton.Content = "连接 B 站";
+            if (ReferenceEquals(_bilibiliLoginStop, loginStop))
+            {
+                _bilibiliLoginStop = null;
+                BilibiliQrImage.Source = null;
+                ConnectBilibiliButton.IsEnabled = true;
+                ConnectBilibiliButton.Content = "连接 B 站";
+            }
         }
     }
 

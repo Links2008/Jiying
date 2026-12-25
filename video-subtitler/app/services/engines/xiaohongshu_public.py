@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
 from yt_dlp.extractor.xiaohongshu import XiaoHongShuIE
 from yt_dlp.utils import ExtractorError, js_to_json, url_or_none
 
 from .mp4_metadata import probe_mp4
+from .platform_links import is_xhs_url
 
 
 def _https_cdn(url):
@@ -17,11 +19,6 @@ def _https_cdn(url):
     if parts.scheme == 'http' and (parts.hostname or '').endswith('.xhscdn.com'):
         return urlunsplit(('https', parts.netloc, parts.path, parts.query, parts.fragment))
     return url
-
-
-def is_xhs_url(url):
-    return (urlsplit(url).hostname or '').lower() in {
-        'xiaohongshu.com', 'www.xiaohongshu.com', 'm.xiaohongshu.com', 'xhslink.com', 'www.xhslink.com'}
 
 
 def note_url(url):
@@ -101,14 +98,28 @@ class ConnectedXiaoHongShuIE(XiaoHongShuIE):
         candidates = [f for f in info['formats'] if str(f.get('vcodec') or '').startswith('EF')]
         best = max(candidates, key=lambda f: (min(f.get('width') or 0, f.get('height') or 0),
                     f.get('fps') or 0), default=None)
-        for fmt in info['formats']:
-            if (fmt.get('format_id') == 'direct' or fmt is best) and fmt.get('url'):
-                headers = info['http_headers'] | (fmt.get('http_headers') or {})
-                metadata = probe_mp4(self._downloader, fmt['url'], headers)
-                fmt.update({key: value for key, value in metadata.items() if value})
-                fmt['_jiying_complete_media'] = bool(metadata)
-                if metadata:
-                    fmt['quality'] = max(fmt.get('quality') or 0, 1)
+        to_probe = [
+            fmt for fmt in info['formats']
+            if (fmt.get('format_id') in ('direct', 'xhs-hd') or fmt is best) and fmt.get('url')
+        ]
+        cfg = getattr(self._downloader, '_jiying_config', None)
+
+        def _measure(fmt):
+            hdrs = info['http_headers'] | (fmt.get('http_headers') or {})
+            return probe_mp4(self._downloader, fmt['url'], hdrs, cfg)
+
+        if len(to_probe) >= 2:
+            # 并发探测多条待测流，避免串行叠加多次 Range 往返
+            with ThreadPoolExecutor(max_workers=min(4, len(to_probe))) as pool:
+                metas = list(pool.map(_measure, to_probe))
+        else:
+            metas = [_measure(fmt) for fmt in to_probe]
+
+        for fmt, metadata in zip(to_probe, metas):
+            fmt.update({key: value for key, value in metadata.items() if value})
+            fmt['_jiying_complete_media'] = bool(metadata)
+            if metadata and fmt.get('format_id') != 'xhs-hd':
+                fmt['quality'] = max(fmt.get('quality') or 0, 1)
         info['duration'] = max((f.get('duration') or 0 for f in info['formats']), default=0) or info.get('duration')
         info['_jiying_source_size'] = self._source_size
         return info
@@ -149,7 +160,7 @@ class ConnectedXiaoHongShuIE(XiaoHongShuIE):
         url = url_or_none(opaque.get('hd_screencast_stream'))
         url = _https_cdn(url) if url else None
         if url and url not in seen:
-            metadata = probe_mp4(self._downloader, url, headers)
+            # 延迟到 _real_extract 中与其他待测流一起并发 probe_mp4
             formats.append({'format_id': 'xhs-hd', 'url': url, 'ext': 'mp4',
-                            '_jiying_complete_media': bool(metadata), **metadata})
+                            '_jiying_complete_media': False})
         return formats

@@ -8,6 +8,7 @@ qrcode[pil]==8.2        # B 站应用内扫码；PNG 由 Pillow 本地生成
 faster-whisper==1.2.1      # 冻结包以经此版本验证的 FFmpeg 音频适配替代 PyAV
 ctranslate2==4.8.2        # 已验证的 CUDA 12 引擎，GPU 转写无需 cuDNN
 opencc-python-reimplemented>=0.1.7   # 中文输出繁→简归一化（纯 Python）
+pypinyin==0.55.0                    # 用来源里的姓名校对中文自我介绍及嘉宾介绍
 
 # 可选：HTTP 控制面
 fastapi>=0.110

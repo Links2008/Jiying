@@ -46,7 +46,7 @@ def test_subtitle_sidecar_stays_in_task_work_directory(tmp_path):
     task = runner.create_task("https://example.com/clip.mp4", "best", ["zh"],
                               "burn", output_dir=str(output))
 
-    assert runner._srt_path(task, "clip", "zh") == runner._data / "tmp" / task["id"] / "clip.zh.srt"
+    assert runner._srt_path(task, "clip", "zh") == output / ".jiying-work" / task["id"] / "clip.zh.srt"
 
 
 def test_video_only_never_starts_subtitle_stages(tmp_path):
@@ -187,6 +187,6 @@ def test_interrupted_download_keeps_resume_files(tmp_path, code):
     runner._router = InterruptedRouter()
     with pytest.raises(AppError):
         runner.run(task)
-    work = runner._data / "tmp" / task["id"]
+    work = tmp_path / "downloads" / ".jiying-work" / task["id"]
     assert (work / "video.mp4.part").read_bytes() == b"already downloaded"
     assert (work / "video.mp4.ytdl").read_bytes() == b"resume checkpoint"

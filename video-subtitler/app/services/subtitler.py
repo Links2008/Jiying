@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ..core.errors import AppError, Codes
-from .transcriber import Segment
+from .speech_text import Segment, _sentence_finished
 
 
 def fmt_ts(seconds: float, ms_sep: str = ",") -> str:
@@ -42,58 +42,36 @@ def to_vtt(segments: list[Segment]) -> str:
 # 对应默认 18 号字体在 640 宽画面中的安全区域；更大的字号由播放器按实际像素折行。
 _MAX_LINE_W = 64
 _MAX_LINES = 2
-_SENTENCE_END = "。！？!?；;."
-_CLAUSE_END = "，,、：:…"
-_FULLW = re.compile(
-    r"[\u1100-\u115f\u2e80-\ua4cf\ua960-\ua97f\uac00-\ud7ff"
-    r"\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe6f\uff01-\uff60\uffe0-\uffe6]")
-
-
-def _disp_width(text: str) -> int:
-    """显示宽度：全角字符算 2、其余算 1。"""
-    return sum(2 if _FULLW.match(ch) else 1 for ch in text)
+from .text_breaks import (
+    CLAUSE_END_CHARS as _CLAUSE_END,
+    FULLWIDTH_RE as _FULLW,
+    SENTENCE_END_CHARS as _SENTENCE_END,
+    choose_semantic_split,
+    choose_semantic_wrap,
+    disp_width as _disp_width,
+    is_fullwidth as _is_fullwidth,
+    width_prefix as _width_prefix,
+)
 
 
 def _cut_width(text: str, limit: int) -> tuple[str, str]:
     """按显示宽度切一刀，返回 (宽度不超过 limit 的前缀, 剩余)；至少切 1 个字符。"""
+    if text.isascii():
+        if len(text) <= limit:
+            return text, ""
+        cut = max(1, limit)
+        return text[:cut], text[cut:]
     width = 0
     for i, ch in enumerate(text):
-        width += 2 if _FULLW.match(ch) else 1
+        width += 2 if _is_fullwidth(ch) else 1
         if width > limit:
             return (text[:1], text[1:]) if i == 0 else (text[:i], text[i:])
     return text, ""
 
 
-def _wrap_piece(piece: str) -> list[str]:
-    """只在超宽时折行，优先保留完整西文词，并均衡两行长度。"""
-    rows: list[str] = []
-    rest = piece.strip()
-    width = _disp_width(rest)
-    while width > _MAX_LINE_W:
-        target = _MAX_LINE_W if width > 2 * _MAX_LINE_W else (width + 1) // 2
-        head, _ = _cut_width(rest, target)
-        max_head, _ = _cut_width(rest, _MAX_LINE_W)
-        strong = [i + 1 for i, ch in enumerate(max_head)
-                  if ch in _SENTENCE_END and
-                  (ch != "." or i + 1 == len(rest) or rest[i + 1].isspace())]
-        weak = [i + 1 for i, ch in enumerate(max_head) if ch in _CLAUSE_END]
-        words = [i + 1 for i, ch in enumerate(max_head)
-                 if ch.isspace() or ch in "）)】」』"]
-        breaks: list[int] = []
-        for candidates in (strong, weak, words):
-            breaks = [i for i in candidates
-                      if _disp_width(rest[:i].strip()) >= target * 0.4]
-            if breaks:
-                break
-        cut = min(breaks, key=lambda i: abs(_disp_width(rest[:i].strip()) - target)) if breaks else len(head)
-        rows.append(rest[:cut].strip())
-        tail = rest[cut:]
-        stripped = tail.lstrip()
-        width -= _disp_width(rest[:cut]) + _disp_width(tail[:len(tail) - len(stripped)])
-        rest = stripped
-    if rest:
-        rows.append(rest)
-    return rows
+def _wrap_piece(piece: str, limit: int = _MAX_LINE_W) -> list[str]:
+    """只在超宽时智能折行，统一走语义断句引擎保护中英文词组、虚词与标点禁则。"""
+    return choose_semantic_wrap(piece, limit)
 
 
 def _normalize_text(text: str) -> str:
@@ -101,7 +79,7 @@ def _normalize_text(text: str) -> str:
              for p in re.split(r"\r?\n", text or "")]
     joined = ""
     for part in filter(None, parts):
-        if joined and not (_FULLW.match(joined[-1]) or _FULLW.match(part[0])):
+        if joined and not (_is_fullwidth(joined[-1]) or _is_fullwidth(part[0])):
             joined += " "
         joined += part
     return joined
@@ -112,19 +90,9 @@ def _segment_lines(text: str) -> list[str]:
     return _wrap_piece(_normalize_text(text))
 
 
-def _split_near(text: str, share: float) -> tuple[str, str]:
-    """按时长占比在句末、逗号或词边界附近切分跨时间窗的译文。"""
-    target = _disp_width(text) * share
-    points = [i + 1 for i, ch in enumerate(text[:-1])
-              if ch.isspace() or ch in _CLAUSE_END or
-              (ch in _SENTENCE_END and (ch != "." or text[i + 1].isspace()))]
-    points = [i for i in points if text[:i].strip() and text[i:].strip()]
-    if points:
-        cut = min(points, key=lambda i: abs(_disp_width(text[:i]) - target)
-                  - (8 if text[i - 1] in _SENTENCE_END else 0))
-    else:
-        cut = len(_cut_width(text, max(1, round(target)))[0])
-    return text[:cut].strip(), text[cut:].strip()
+def _split_near(text: str, share: float, *, reserve_points: int = 0) -> tuple[str, str]:
+    """按时长占比在最自然的标点/意群边界切分跨时间窗译文。"""
+    return choose_semantic_split(text, share, reserve_points=reserve_points)
 
 
 def layout_segments(segments: list[Segment]) -> list[Segment]:
@@ -149,17 +117,23 @@ def layout_segments(segments: list[Segment]) -> list[Segment]:
             raise AppError(Codes.TRANS_FAILED, "字幕时间窗不足一毫秒或时间轴无效",
                            suggestion="检查识别结果或字幕时间轴后重试，避免生成无法显示的字幕")
         if not rows:
-            out.append(Segment(start0, end0, seg.text))
-            continue
+            raise AppError(Codes.TRANS_FAILED, "字幕包含空文字",
+                           suggestion="检查识别或翻译结果后重试，避免生成空白字幕")
         groups: list[list[str]] = []
         group: list[str] = []
-        for row in rows:
+        for index, row in enumerate(rows):
             group.append(row)
-            if len(group) == _MAX_LINES or row[-1] in _SENTENCE_END + _CLAUSE_END:
+            # 同一条内的逗号只用于折行；句尾极短时也留在本条内一起读。
+            has_following_sentence = index + 1 < len(rows) and _disp_width(rows[index + 1]) >= 14
+            if len(group) == _MAX_LINES or (has_following_sentence and _sentence_finished(row)):
                 groups.append(group)
                 group = []
         if group:
             groups.append(group)
+        if (len(groups) > 1 and len(groups[-1]) == 1 and _disp_width(groups[-1][0]) <= 14
+                and len(groups[-2]) == _MAX_LINES and not _sentence_finished(groups[-2][-1])):
+            # 真要分成两条时，把整行词组随短尾一起放入后一条，避免几字闪一下。
+            groups[-1].insert(0, groups[-2].pop())
         # SRT 只有毫秒精度。分条过多会舍入成零时长，播放器和烧录都会漏显示。
         span_ms = round(end0 * 1000) - round(start0 * 1000)
         if len(groups) > span_ms:
@@ -195,8 +169,8 @@ def save_srt(segments: list[Segment], path: Path) -> Path:
 
 # ---- 双语上下堆叠 ----
 _TS_RE = re.compile(
-    r"(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*"
-    r"(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})")
+    r"(\d+):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*"
+    r"(\d+):(\d{2}):(\d{2})[,.](\d{1,3})")
 
 
 def _ts_to_sec(h: str, m: str, s: str, ms: str) -> float:
@@ -228,12 +202,16 @@ def parse_srt(text: str) -> list[Segment]:
     return segs
 
 
-def validate_srt(text: str) -> None:
-    """编辑保存采用严格校验，任何错误块都不能被静默跳过。"""
+_BLOCK_SPLIT_RE = re.compile(r"\r?\n\s*\r?\n")
+
+
+def _parse_strict_srt(text: str) -> list[Segment]:
+    """单遍严格校验并解析 SRT，供 validate_srt 与 read_srt 共享以消除双遍扫描。"""
     body = (text or "").lstrip("\ufeff").strip()
     if not body:
         raise ValueError("字幕不能为空；请保留序号、时间轴和字幕文字")
-    for number, block in enumerate(re.split(r"\r?\n\s*\r?\n", body), 1):
+    segs: list[Segment] = []
+    for number, block in enumerate(_BLOCK_SPLIT_RE.split(body), 1):
         lines = block.splitlines()
         if len(lines) < 3 or not lines[0].strip().isdigit():
             raise ValueError(f"第 {number} 条字幕缺少有效序号或文字")
@@ -243,21 +221,30 @@ def validate_srt(text: str) -> None:
         groups = match.groups()
         if any(int(groups[i]) >= 60 for i in (1, 2, 5, 6)):
             raise ValueError(f"第 {number} 条字幕的分钟和秒必须小于 60")
-        if _ts_to_sec(*groups[4:]) <= _ts_to_sec(*groups[:4]):
+        start = _ts_to_sec(*groups[:4])
+        end = _ts_to_sec(*groups[4:])
+        if end <= start:
             raise ValueError(f"第 {number} 条字幕的结束时间必须晚于开始时间")
-        if not "\n".join(lines[2:]).strip():
+        content = "\n".join(lines[2:]).strip()
+        if not content:
             raise ValueError(f"第 {number} 条字幕文字不能为空")
+        segs.append(Segment(start, end, content))
+    return segs
+
+
+def validate_srt(text: str) -> None:
+    """编辑保存采用严格校验，任何错误块都不能被静默跳过。"""
+    _parse_strict_srt(text)
 
 
 def read_srt(path: Path) -> list[Segment]:
-    """流水线采用严格读取，不能把损坏的字幕块静默丢掉。"""
+    """流水线采用严格读取，单遍校验并返回字幕段，不能把损坏的字幕块静默丢掉。"""
     try:
         text = path.read_text(encoding='utf-8-sig')
-        validate_srt(text)
+        return _parse_strict_srt(text)
     except (UnicodeError, ValueError) as exc:
         raise AppError(Codes.TRANS_FAILED, "字幕文件存在损坏或无法显示的时间段",
                        detail=str(exc), suggestion="修正字幕时间轴或重试字幕生成") from exc
-    return parse_srt(text)
 
 
 def _save_valid_srt(text: str, path: Path) -> Path:
@@ -340,12 +327,13 @@ def segments_cover(cover: list[Segment], expected: list[Segment]) -> bool:
     return True
 
 
-def save_srt_bilingual(top_srt: Path, bottom_srt: Path, out: Path) -> Path:
+def save_srt_bilingual(top_srt: Path, bottom_srt: Path, out: Path, *,
+                       preserve: tuple[Path, int] | None = None) -> Path:
     """把「上层字幕」与「下层字幕」按时间合并成单条双语 SRT。
 
     双语堆叠使用标准 SRT 换行：文本写成「中文\nEnglish」。
-    两层必须覆盖相同时间窗，按时间重叠配对，每条最多两行。
-    较短的一层持续显示，避免另一层折行后出现单语字幕。
+    两层必须覆盖相同时间窗，按时间重叠配对，每条正文恰好两行。
+    播放器或烧录器可按画面宽度折行，折行不生成新的字幕时间窗。
     输出沿用 utf-8-sig（BOM），与 save_srt 一致以兼容部分播放器。
     """
     top = _merge_overlapping_cues(read_srt(top_srt))
@@ -378,10 +366,14 @@ def save_srt_bilingual(top_srt: Path, bottom_srt: Path, out: Path) -> Path:
             rest = _normalize_text(b.text)
             remaining = sum(duration for _, duration in overlaps)
             for i, (target, duration) in enumerate(overlaps):
-                if i == len(overlaps) - 1:
+                slots_left = len(overlaps) - i - 1
+                if slots_left == 0:
                     part = rest
+                elif len(rest) <= slots_left + 1:
+                    # 剩余字符已接近剩余时间窗数量，按单字保底切分避免耗尽后续段。
+                    part, rest = (rest[:1].strip(), rest[1:].strip()) if len(rest) >= 2 else (rest, "")
                 else:
-                    part, rest = _split_near(rest, duration / remaining)
+                    part, rest = _split_near(rest, duration / remaining, reserve_points=slots_left - 1)
                 if not part:
                     part = _normalize_text(b.text)
                 if part:
@@ -394,24 +386,27 @@ def save_srt_bilingual(top_srt: Path, bottom_srt: Path, out: Path) -> Path:
     if unmatched or any(not related for related in related_by_top):
         raise AppError(Codes.TRANS_FAILED, "双语字幕存在无法配对的原文或译文",
                        suggestion="检查上下两层字幕的时间轴后重新生成视频")
+    retained = []
+    if preserve is not None:
+        # 只替换发生变化的一层。不能可靠确定哪一行属于哪种语言时保留原文件。
+        old_path, lane = preserve
+        cues = read_srt(old_path)
+        for old, current in zip(cues, top):
+            lines = old.text.splitlines()
+            if len(lines) != 2 or (old.start, old.end) != (current.start, current.end):
+                break
+            retained.append(lines[lane])
+        if len(cues) != len(top) or len(retained) != len(top):
+            raise AppError(Codes.TRANS_FAILED, "双语校对稿与单轨的时间轴或行数不匹配，原稿已保留",
+                           suggestion="请直接打开双语稿核对后重新生成")
     blocks: list[str] = []
-    for a, related in zip(top, related_by_top):
-        up = _segment_lines(a.text)
-        down = _segment_lines("\n".join(b.text for b in related))
-        count = max(len(up), len(down))
-        if not count:
-            continue
-        start_ms, end_ms = round(max(a.start, 0.0) * 1000), round(a.end * 1000)
-        # 没有足够的毫秒时，将多余排版行保留在同一条字幕内，不写零时长块。
-        if count > end_ms - start_ms:
-            up = [' '.join(up)] if up else []
-            down = [' '.join(down)] if down else []
-            count = 1
-        for index in range(count):
-            line = "\n".join(part for part in
-                             (up[min(index * len(up) // count, len(up) - 1)] if up else "",
-                              down[min(index * len(down) // count, len(down) - 1)] if down else "") if part)
-            cue_start = (start_ms + (end_ms - start_ms) * index // count) / 1000
-            cue_end = (start_ms + (end_ms - start_ms) * (index + 1) // count) / 1000
-            blocks.append(f"{len(blocks) + 1}\n{fmt_ts(cue_start)} --> {fmt_ts(cue_end)}\n{line}\n")
+    for index, (a, related) in enumerate(zip(top, related_by_top)):
+        up = _normalize_text(a.text)
+        down = _normalize_text("\n".join(b.text for b in related))
+        if preserve is not None:
+            if lane == 0:
+                up = retained[index]
+            else:
+                down = retained[index]
+        blocks.append(f"{len(blocks) + 1}\n{fmt_ts(a.start)} --> {fmt_ts(a.end)}\n{up}\n{down}\n")
     return _save_valid_srt("\n".join(blocks), out)

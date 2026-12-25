@@ -32,7 +32,8 @@ internal static class QrLoadingRegression
             check(await Save(video, true, [Cookie()]) && count == 1 && video.VideoUrl == "https://v.douyin.com/sample/", "抖音扫码成功保留原分享链接并自动继续");
             check(!await Save(video, true, [Cookie()]) && count == 1, "抖音自动完成仅保存一次");
             var feed = new PlatformConnectionWindow(owner, "douyin", "https://www.douyin.com/?recommend=1", _ => Task.CompletedTask);
-            check(!await Save(feed, true, [Cookie()]) && feed.VideoUrl.Length == 0 && feed.Width == 1040
+            var expectedPickerWidth = Math.Min(1040, Math.Max(640, MainWindow.GetMonitorWorkArea(owner).Width - 24));
+            check(!await Save(feed, true, [Cookie()]) && feed.VideoUrl.Length == 0 && Math.Abs(feed.Width - expectedPickerWidth) < 1
                 && ((Button)feed.FindName("UseVideoButton")).Visibility == Visibility.Visible,
                 "抖音首页登录后展开官网选择视频，不能误作具体视频");
             feed.Close();

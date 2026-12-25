@@ -1,11 +1,11 @@
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 
 namespace Jiying.Desktop;
 
@@ -13,7 +13,6 @@ public partial class MainWindow
 {
     private string _currentView = "parse";
     private int _viewAnimationSequence;
-    private FrameworkElement? _departingView;
     private NavigationIndicator? _navigationIndicator;
     internal NavigationIndicator NavigationMotion => _navigationIndicator ??= new(NavThumbMove);
 
@@ -48,22 +47,14 @@ public partial class MainWindow
     internal void ShowView(string view, bool animateDeparture = true)
     {
         var views = new[] { ParseView, QueueView, DoneView, SettingsView };
-        var current = views.FirstOrDefault(candidate => candidate.Visibility == Visibility.Visible) ?? ParseView;
+        // 过渡中可能同时有两页可见，始终以最后一次点选的页面为准。
+        var current = ViewFor(_currentView);
         var next = ViewFor(view);
-        var changed = ViewFor(_currentView) != next;
+        var changed = current != next;
         if (changed) StopWheelScroll();
-        var animationsEnabled = SystemParameters.ClientAreaAnimation;
+        var animationsEnabled = DesktopRendering.NavigationEnabled;
         var animatePage = IsLoaded && animationsEnabled;
         _currentView = view;
-        var labels = view switch
-        {
-            "queue" => ("传输队列", "实时查看每一步进度，可随时取消"),
-            "done" => ("已完成", "查看和管理已完成的下载"),
-            "settings" => ("设置", "下载、识别、翻译、网络与外观"),
-            _ => ("解析", "粘贴链接，选画质，开始下载")
-        };
-        PageTitle.Text = labels.Item1;
-        PageSubtitle.Text = labels.Item2;
         var navButtons = new[] { ParseNav, QueueNav, DoneNav, SettingsNav };
         var navIcons = new[] { ParseNavIcon, QueueNavIcon, DoneNavIcon, SettingsNavIcon };
         for (var i = 0; i < navButtons.Length; i++)
@@ -75,82 +66,75 @@ public partial class MainWindow
         }
         if (changed || !NavThumbMove.HasAnimatedProperties)
             MoveNavThumb(changed && animationsEnabled);
-        if (animatePage && animateDeparture && current != next)
+        if (changed || !animatePage || !animateDeparture)
         {
-            if (_departingView != current)
+            var sequence = ++_viewAnimationSequence;
+            var outgoing = changed && animatePage && animateDeparture && current.IsVisible && current.Opacity > .05;
+            var reverse = next.Visibility == Visibility.Visible;
+            var startOpacity = reverse ? next.Opacity : 0;
+            var startY = reverse ? (next.RenderTransform as TranslateTransform)?.Y ?? 0 : 12;
+            var oldOpacity = current.Opacity;
+            var oldY = (current.RenderTransform as TranslateTransform)?.Y ?? 0;
+            foreach (var page in views)
             {
-                var sequence = ++_viewAnimationSequence;
-                _departingView = current;
-                AnimatePage(current, PageFrame(current), (0, -6, 3), 130, () =>
-                {
-                    if (sequence != _viewAnimationSequence) return;
-                    PresentPage(ViewFor(_currentView),
-                        IsLoaded && SystemParameters.ClientAreaAnimation ? (0, 12, 3) : null);
-                });
+                ResetView(page);
+                page.Visibility = page == next || (page == current && outgoing)
+                    ? Visibility.Visible : Visibility.Collapsed;
             }
-        }
-        else if (changed || !animatePage || !animateDeparture)
-        {
-            (double Opacity, double Y, double Radius)? start = null;
-            if (animatePage)
+            if (outgoing)
             {
-                if (current != next) start = (0, 12, 3);
-                else if (_departingView == next) start = PageFrame(next);
+                // 旧页只参与短暂淡出，输入立即交给新页。不会拦截鼠标，也不使用全窗口截图。
+                current.IsHitTestVisible = false;
+                AnimateNavigationPage(current, oldOpacity, 0, oldY, -6, 100, 0, sequence, false);
             }
-            PresentPage(next, start);
+            if (animatePage && changed)
+                AnimateNavigationPage(next, startOpacity, 1, startY, 0, 235,
+                    outgoing && !reverse ? 45 : 0, sequence, true);
         }
         if (changed && (view is "queue" or "done") && !HasLoadedTasks) QueueRefresh();
         if (changed && view == "settings")
         {
-            if (File.Exists(UiSettings.NotificationStatusPath))
-            {
-                try
-                {
-                    using var status = System.Text.Json.JsonDocument.Parse(File.ReadAllText(UiSettings.NotificationStatusPath));
-                    NotifyStatusText.Text = status.RootElement.GetProperty("message").GetString() ?? "软件内提示与 Windows 系统通知";
-                }
-                catch (Exception) { }
-            }
+            _ = RunWindowOperationAsync("读取通知状态", RefreshNotificationStatusAsync);
             StartWhisperStatus(Selected(WhisperSettingsBox, "small"));
             StartGpuStatus();
         }
-
-        void PresentPage(FrameworkElement page, (double Opacity, double Y, double Radius)? start)
-        {
-            var sequence = ++_viewAnimationSequence;
-            _departingView = null;
-            foreach (var candidate in views)
-            {
-                ResetView(candidate);
-                candidate.Visibility = candidate == page ? Visibility.Visible : Visibility.Collapsed;
-            }
-            if (start is { } frame)
-                AnimatePage(page, frame, (1, 0, 0), 240, () =>
-                {
-                    if (sequence == _viewAnimationSequence) ResetView(page);
-                });
-        }
     }
 
-    private static (double Opacity, double Y, double Radius) PageFrame(FrameworkElement page) =>
-        (page.Opacity, (page.RenderTransform as TranslateTransform)?.Y ?? 0, (page.Effect as BlurEffect)?.Radius ?? 0);
-
-    private static void AnimatePage(FrameworkElement page, (double Opacity, double Y, double Radius) start,
-        (double Opacity, double Y, double Radius) end, int milliseconds, Action completed)
+    private void AnimateNavigationPage(FrameworkElement page, double from, double to, double startY,
+        double endY, int milliseconds, int delay, int sequence, bool entering)
     {
-        page.BeginAnimation(OpacityProperty, null);
-        var move = new TranslateTransform(0, start.Y);
-        var blur = new BlurEffect { Radius = start.Radius };
-        page.RenderTransform = move;
-        page.Effect = blur;
-        page.Opacity = start.Opacity;
-        page.IsHitTestVisible = end.Opacity > 0;
-        var duration = TimeSpan.FromMilliseconds(milliseconds);
-        var fade = new DoubleAnimation(end.Opacity, duration) { EasingFunction = EaseOut };
-        fade.Completed += (_, _) => completed();
-        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(end.Y, duration) { EasingFunction = EaseOut });
-        blur.BeginAnimation(BlurEffect.RadiusProperty, new DoubleAnimation(end.Radius, duration) { EasingFunction = EaseOut });
+        var offset = new TranslateTransform(0, startY);
+        page.RenderTransform = offset;
+        page.Opacity = from;
+        var duration = TimeSpan.FromMilliseconds(milliseconds - delay);
+        DoubleAnimation Motion(double start, double end) => new(start, end, duration)
+        {
+            BeginTime = TimeSpan.FromMilliseconds(delay),
+            EasingFunction = entering ? NavEase : CssEase,
+            FillBehavior = FillBehavior.HoldEnd
+        };
+        var fade = Motion(from, to);
+        fade.Completed += (_, _) =>
+        {
+            if (sequence != _viewAnimationSequence) return;
+            if (!entering) page.Visibility = Visibility.Collapsed;
+            ResetView(page);
+        };
+        offset.BeginAnimation(TranslateTransform.YProperty, Motion(startY, endY));
         page.BeginAnimation(OpacityProperty, fade);
+    }
+
+    private async Task RefreshNotificationStatusAsync()
+    {
+        try
+        {
+            var text = await Task.Run(() => File.ReadAllText(UiSettings.NotificationStatusPath), _windowToken);
+            using var status = JsonDocument.Parse(text);
+            if (_currentView == "settings" && status.RootElement.ValueKind == JsonValueKind.Object &&
+                status.RootElement.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String)
+                NotifyStatusText.Text = message.GetString() ?? "软件内提示与 Windows 系统通知";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
     }
 
     private FrameworkElement ViewFor(string view) => view switch
@@ -167,13 +151,14 @@ public partial class MainWindow
         view.Opacity = 1;
         view.RenderTransform = Transform.Identity;
         view.Effect = null;
+        view.CacheMode = null;
         view.IsHitTestVisible = true;
     }
 
     internal void MoveNavThumb(bool animate)
     {
         var index = _currentView switch { "queue" => 1, "done" => 2, "settings" => 3, _ => 0 };
-        var x = _compactLayout ? index * NavThumb.Width : 0;
+        var x = _compactLayout && double.IsFinite(NavThumb.Width) ? index * NavThumb.Width : 0;
         var y = _compactLayout ? 0 : index * 48;
         NavigationMotion.Move(new Point(x,y), animate, NavEase);
     }

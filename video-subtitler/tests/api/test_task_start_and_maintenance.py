@@ -3,6 +3,7 @@ from api_test_support import route_endpoint
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import sqlite3
 import threading
@@ -96,18 +97,19 @@ def test_terminal_file_operation_rejects_cancel_without_poisoning_next_work(cont
             cancellation_results.append(error.status_code)
 
     if operation.startswith("save"):
-        replace = Path.replace
+        replace = os.replace
 
-        def during_replace(path, target):
-            if path.name.startswith(".subtitle-"):
+        def during_replace(source, target, **kwargs):
+            if Path(os.fsdecode(source)).name.startswith(".subtitle-"):
                 attempt_cancel()
                 if operation == "save_fail":
                     raise PermissionError("模拟字幕文件被占用")
-            return replace(path, target)
+            return replace(source, target, **kwargs)
 
-        monkeypatch.setattr(Path, "replace", during_replace)
+        monkeypatch.setattr(os, "replace", during_replace)
+        revision = endpoint(context.app, "/api/v1/artifacts/{aid}/content", "GET")(artifact["id"])["revision"]
         request = lambda: endpoint(context.app, "/api/v1/artifacts/{aid}/content", "PUT")(
-            artifact["id"], server.SubtitleIn(text="1\n00:00:00,000 --> 00:00:01,000\n修改字幕\n"))
+            artifact["id"], server.SubtitleIn(text="1\n00:00:00,000 --> 00:00:01,000\n修改字幕\n", revision=revision))
     elif operation == "delete_fail":
         def cleanup(tid):
             attempt_cancel()
@@ -216,22 +218,24 @@ def test_finish_task_write_failure_still_clears_cancel_state(context):
 @pytest.mark.parametrize("failure", ["false", "exception", "release"])
 def test_maintenance_ownership_is_released_on_claim_or_finish_failure(context, monkeypatch, failure):
     task, _, artifact = terminal_task(context)
-    original_claim, original_finish = context.store.claim_terminal_task_snapshot, context.store.finish_task
+    original_claim = context.store.claim_maintenance_snapshot
+    original_release = context.store.release_maintenance_lease
 
     def fail(*args, **kwargs):
         raise OSError("模拟维护登记失败")
 
     if failure == "false":
-        monkeypatch.setattr(context.store, "claim_terminal_task_snapshot", lambda _: None)
+        monkeypatch.setattr(context.store, "claim_maintenance_snapshot", lambda _: None)
     elif failure == "exception":
-        monkeypatch.setattr(context.store, "claim_terminal_task_snapshot", fail)
+        monkeypatch.setattr(context.store, "claim_maintenance_snapshot", fail)
     else:
-        monkeypatch.setattr(context.store, "finish_task", fail)
+        monkeypatch.setattr(context.store, "release_maintenance_lease", fail)
     with pytest.raises(HTTPException if failure == "false" else OSError):
         endpoint(context.app, "/api/v1/artifacts/{aid}/content", "PUT")(
             artifact["id"], server.SubtitleIn(text="1\n00:00:00,000 --> 00:00:01,000\n修改字幕\n"))
-    monkeypatch.setattr(context.store, "claim_terminal_task_snapshot", original_claim)
-    monkeypatch.setattr(context.store, "finish_task", original_finish)
+    monkeypatch.setattr(context.store, "claim_maintenance_snapshot", original_claim)
+    monkeypatch.setattr(context.store, "release_maintenance_lease", original_release)
+    context.store.release_maintenance_lease(task["id"])
     context.store.update_task(task["id"], status="running", finished_at="")
     assert endpoint(context.app, "/api/v1/tasks/{tid}/cancel", "POST")(task["id"])["ok"]
 

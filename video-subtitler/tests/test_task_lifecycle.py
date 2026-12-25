@@ -106,7 +106,7 @@ def test_terminal_status_is_published_after_cleanup(tmp_path, fail):
     runner = pipeline.PipelineRunner(Config(DEFAULTS), Store(tmp_path / "tasks.db"))
     task = runner.create_task("https://example.test/video", "best", [], "none")
     states_during_cleanup = []
-    runner._cleanup_tmp = lambda tid: states_during_cleanup.append(runner._store.get_task(tid)["status"])
+    runner._cleanup_tmp = lambda tid, *, keep_video: states_during_cleanup.append(runner._store.get_task(tid)["status"])
 
     def download(_):
         if fail:
@@ -127,7 +127,7 @@ def test_changing_concurrency_during_task_still_cleans_up(tmp_path):
     runner = pipeline.PipelineRunner(Config(DEFAULTS), Store(tmp_path / "tasks.db"))
     task = runner.create_task("https://example.test/video", "best", [], "none")
     cleaned = []
-    runner._cleanup_tmp = lambda tid: cleaned.append(tid)
+    runner._cleanup_tmp = lambda tid, *, keep_video: cleaned.append(tid)
     runner._set_live(task["id"], fraction=.5)
 
     def download(_):
