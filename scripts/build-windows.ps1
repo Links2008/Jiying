@@ -73,6 +73,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $mediaOutDir 'qjs.exe') -PathType Le
     -not (Test-Path -LiteralPath (Join-Path $mediaOutDir 'deno.exe') -PathType Leaf)) {
     throw '冻结引擎缺少 JS 运行时（qjs.exe 或 deno.exe）。'
 }
+$quickJs = Join-Path $mediaOutDir 'qjs.exe'
+if (Test-Path -LiteralPath $quickJs -PathType Leaf) {
+    Invoke-Checked $Python @((Join-Path $repo 'scripts/prepare-quickjs-utf8.py'), $quickJs)
+}
 if ($env:JIYING_BUNDLE_CUDA -ne '1') {
     foreach ($name in @('runtime.json', 'download.json', 'NVIDIA-cublas-LICENSE.txt')) {
         if (-not (Test-Path -LiteralPath (Join-Path $mediaOutDir "cuda/$name") -PathType Leaf)) {

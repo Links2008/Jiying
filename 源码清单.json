@@ -596,8 +596,8 @@
   },
   {
     "path": "scripts/build-windows.ps1",
-    "sha256": "be84d857c76afe2835877b7a4b646390ba1f1af94ac07ddacfdeeaacf689c280",
-    "size": 6503
+    "sha256": "3f0c2b3128534ab3529430c736a6efbb4999ef6ff400e876ae16f3645380dd97",
+    "size": 6695
   },
   {
     "path": "scripts/check-frozen-engine.py",
@@ -628,6 +628,11 @@
     "path": "scripts/prepare-ci-media.ps1",
     "sha256": "173b3105e87ca2a19eaa61f579434f263a11cfb5d0bacb50b27144ebac1e0c7f",
     "size": 2076
+  },
+  {
+    "path": "scripts/prepare-quickjs-utf8.py",
+    "sha256": "5203048073c9fb463ccb4d4c62c38fd9d153fa52c040f8790e1d4df81fab20e6",
+    "size": 2267
   },
   {
     "path": "scripts/prepare-quickjs.ps1",
@@ -1811,8 +1816,8 @@
   },
   {
     "path": "更新日志.md",
-    "sha256": "31f2fd9a658eb6188c3078432168e6b2c438e28fde17d7721213a7b74f905fe7",
-    "size": 2823
+    "sha256": "98d12a1b2454171e45074f308312a0634e9b476212bd7dfffbb17ea626c4b42d",
+    "size": 3853
   },
   {
     "path": "源码验证.md",
@@ -1821,7 +1826,7 @@
   },
   {
     "path": "第三方说明.md",
-    "sha256": "784594c2f09a8cc77302f6f64b8fd0a9ea709564f14e3383473ee0da3cd86e56",
-    "size": 3295
+    "sha256": "8f258f80eb76bc920cc792b3fa30655f6c731be3d128df54fc000b872d1f4759",
+    "size": 3368
   }
 ]
