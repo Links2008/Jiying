@@ -97,6 +97,8 @@ def test_local_model_loading_and_decode_use_the_same_settings_snapshot(tmp_path,
                 'beam_size': 1, 'condition_on_previous_text': False, 'initial_prompt': '新提示',
                 'hotwords': '新术语', 'idle_unload_minutes': 0}})
 
+    # 本用例验证两次请求的设置快照，固定模拟可用显卡。无显卡回退由兼容性用例单独覆盖。
+    monkeypatch.setattr(tc, '_has_cuda', lambda: True)
     monkeypatch.setattr(faster_whisper, 'WhisperModel', create_model)
     monkeypatch.setattr(tc, '_add_nvidia_dll_dirs', lambda *a: None)
     monkeypatch.setattr(tc, 'download_whisper_model', lambda config, size, **kw: tmp_path / size)

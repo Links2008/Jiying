@@ -180,6 +180,9 @@ def test_parallel_burn_split_points_policy_and_subtitle_slicing(tmp_path, monkey
     dummy = tmp_path / "v.mp4"
     dummy.write_bytes(b"mp4")
     monkeypatch.setattr(parallel_burn, "find_ffprobe", lambda _: "ffprobe")
+    # 固定并行策略的硬件前提，避免回归机的核数和实时可用内存决定用例结果。
+    monkeypatch.setattr(parallel_burn.os, "cpu_count", lambda: 8)
+    monkeypatch.setattr(parallel_burn, "_available_memory_mb", lambda: (16384, 8192))
     tr_long = VideoTraits(width=1920, height=1080, single_video=True, duration=120.0)
     assert parallel_burn.should_parallel_burn(Config({}), dummy, tr_long, "libx264", has_frost=False, has_stream=False) == 1
     assert parallel_burn.should_parallel_burn(Config({}), dummy, tr_long, "libx265", has_frost=False, has_stream=False) >= 2

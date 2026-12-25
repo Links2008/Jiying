@@ -1296,8 +1296,8 @@
   },
   {
     "path": "video-subtitler/tests/pipeline/test_transcription_recovery.py",
-    "sha256": "dacb660264a7150b62c7d0d278081e5687106008056606f595f0d60f8b7b1447",
-    "size": 14038
+    "sha256": "4aaf1cf2d45adb4e5c3f6de11661fb6b6b352d69e2ba34f07642dc60b7bc8882",
+    "size": 14220
   },
   {
     "path": "video-subtitler/tests/pipeline/test_translation_response.py",
@@ -1376,8 +1376,8 @@
   },
   {
     "path": "video-subtitler/tests/test_burn_and_translate_boost.py",
-    "sha256": "8c6509aa42bb742d045c37cf30aed01418e1831ad352a59ee1ad873aaed00743",
-    "size": 31898
+    "sha256": "07341326669f6b9dd6e02ca3ba5bcfb0ddd0f2e634460778feeee257b6a26254",
+    "size": 32159
   },
   {
     "path": "video-subtitler/tests/test_cancel_slow_http.py",
