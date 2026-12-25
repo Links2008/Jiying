@@ -84,6 +84,8 @@ internal static class Program
                         Check(window.Background is SolidColorBrush { Color.A: 255 } && window.MistLayer.Opacity == 0
                             && window.BackgroundImage.Source is null && window.Opacity == 1, $"软件渲染 {theme} 保持实色且不解码背景");
                     }
+                    window.ShowView("settings");
+                    await CheckNavigationChange();
                     window.ApplyGpuStatus(new GpuStatus { Supported = false });
                     Check(!window.DownloadGpuButton.IsEnabled && window.DownloadGpuButton.Visibility == Visibility.Collapsed
                         && window.GpuStatusText.Text.Contains("CPU"), "仅 CPU 模式隐藏显卡组件下载");
@@ -272,14 +274,7 @@ internal static class Program
                 slider.ApplyTemplate();
                 var track = (Track)slider.Template.FindName("PART_Track", slider);
                 Check(track.ActualHeight >= track.Thumb.ActualHeight, "Slider thumb fits its track");
-                var move = window.NavThumbMove;
-                var before = move.Y;
-                window.ShowView("done");
-                Check(Math.Abs(move.Y - before) < 2, "Navigation starts at its current position");
-                await Task.Delay(40);
-                before = move.Y;
-                window.ShowView("queue");
-                Check(Math.Abs(move.Y - before) < 2, "Interrupted navigation remains continuous");
+                await CheckNavigationChange();
                 window.ShowView("settings");
                 window.ShowView("parse");
                 await Task.Delay(650);
@@ -724,6 +719,33 @@ internal static class Program
         T Field<T>(string name) => (T)window.FindName(name);
         void SetGpuStatus(string json) => window.ApplyGpuStatus(System.Text.Json.JsonSerializer.Deserialize<GpuStatus>(json)!);
         void SetWhisperStatus(string json) => window.ApplyWhisperStatus(System.Text.Json.JsonSerializer.Deserialize<WhisperStatus>(json)!);
+        async Task CheckNavigationChange()
+        {
+            // 远程回归机可能关闭了系统动画，此时应立即对齐并清除旧页，不能期待起点停留。
+            var move = window.NavThumbMove;
+            var animate = DesktopRendering.NavigationEnabled;
+            void Switch(string name, int index, FrameworkElement page, FrameworkElement previous)
+            {
+                var start = new Point(move.X, move.Y);
+                window.ShowView(name);
+                var position = new Point(move.X, move.Y);
+                if (animate)
+                {
+                    Check((position - start).Length < 2 && move.HasAnimatedProperties,
+                        $"{name} 从当前坐标连续滑动");
+                    return;
+                }
+                var target = window.NavPanel.Orientation == Orientation.Horizontal
+                    ? new Point(window.NavThumb.Width * index, 0) : new Point(0, 48 * index);
+                Check((position - target).Length < .01 && !move.HasAnimatedProperties &&
+                    page is { IsVisible: true, Opacity: 1, IsHitTestVisible: true } &&
+                    previous.Visibility == Visibility.Collapsed, $"关闭动画时 {name} 立即对齐且旧页收起");
+            }
+            Switch("done", 2, window.DoneView, window.SettingsView);
+            await Task.Delay(40);
+            Switch("queue", 1, window.QueueView, window.DoneView);
+        }
+
         void Capture(string variable)
         {
             var path = Environment.GetEnvironmentVariable(variable);

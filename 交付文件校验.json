@@ -503,8 +503,8 @@
     },
     {
       "path": "mistdown/native-shell/tests/UiRegression/Program.cs",
-      "sha256": "a7f1b853ff48dd109a8a57c5495b93bab2700269ed7323166e2e1316ef3b7b47",
-      "size": 103121
+      "sha256": "3571e084f5a4592237ba181c30d333293c5bc99a209e3e82255d6e3bb9cd7e37",
+      "size": 104294
     },
     {
       "path": "mistdown/native-shell/tests/UiRegression/QrLoadingRegression.cs",
