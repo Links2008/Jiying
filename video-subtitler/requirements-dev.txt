@@ -2,5 +2,19 @@
 -r requirements.txt
 pytest>=8.0
 hypothesis>=6.100
-httpx>=0.27
-pyinstaller>=6.0
+
+# Windows 自包含构建使用与已验证的冻结包一致的关键依赖。
+# 模型下载新版依赖打包时排除的 httpx2，升级时应同时验证模型下载与静音检测。
+huggingface-hub==1.31.0
+tokenizers==0.23.2
+httpx==0.28.1
+onnxruntime==1.30.0
+numpy==2.4.6
+
+# 固定窗口引擎的 HTTP 服务、动态导入和打包钩子，避免构建机隐式升级。
+fastapi==0.141.1
+starlette==1.6.0
+uvicorn==0.52.4
+pydantic==2.13.5
+pyinstaller==6.22.2
+pyinstaller-hooks-contrib==2026.7

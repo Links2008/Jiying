@@ -1196,8 +1196,8 @@
   },
   {
     "path": "video-subtitler/requirements-dev.txt",
-    "sha256": "277eff85bf1e2e3f825cb7ab8010e9c34f26fcd3de4b8ef8e42903af2d27cebb",
-    "size": 124
+    "sha256": "3cb4709b679206f4a474d729cf2c400bf554b4fe3151e696d51aaf71ec63b551",
+    "size": 596
   },
   {
     "path": "video-subtitler/requirements.txt",
