@@ -598,8 +598,8 @@
     },
     {
       "path": "scripts/build-windows.ps1",
-      "sha256": "3663d10bb7ce0ff36502bab138bce77888e3f5d8363a97adde1585c3fd298b09",
-      "size": 6478
+      "sha256": "be84d857c76afe2835877b7a4b646390ba1f1af94ac07ddacfdeeaacf689c280",
+      "size": 6503
     },
     {
       "path": "scripts/check-frozen-engine.py",
@@ -653,8 +653,8 @@
     },
     {
       "path": "scripts/test.ps1",
-      "sha256": "b359d80aef8976d05005a348c3b1e2fd9798511d370d74728ac133daed98450f",
-      "size": 5060
+      "sha256": "d71839baeb24b90e2558704c6313197839fc22cbe6a6ceccb585a7ebc41cf9aa",
+      "size": 5135
     },
     {
       "path": "third-party/Tabler-Icons-LICENSE.txt",

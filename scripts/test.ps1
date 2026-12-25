@@ -17,7 +17,7 @@ if ($Suite -ne 'backend') {
     . (Join-Path $PSScriptRoot 'dotnet-sdk.ps1')
     $DotNet = Resolve-JiyingDotNet $DotNet $repo
 }
-if ($Suite -ne 'desktop') { $Python = (Get-Command $Python -CommandType Application -ErrorAction Stop).Source }
+if ($Suite -ne 'desktop') { $Python = (Get-Command $Python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
 if (-not $OutputDir) {
     $OutputDir = Join-Path ([IO.Path]::GetTempPath()) ('jiying-tests-' + [Guid]::NewGuid().ToString('N'))
 }
@@ -54,8 +54,8 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments, [string]$LogName
 Push-Location -LiteralPath $repo
 try {
     if ($Suite -ne 'desktop') {
-        if (-not $Ffmpeg) { $Ffmpeg = (Get-Command ffmpeg -CommandType Application -ErrorAction Stop).Source }
-        if (-not $Aria2) { $Aria2 = (Get-Command aria2c -CommandType Application -ErrorAction Stop).Source }
+        if (-not $Ffmpeg) { $Ffmpeg = (Get-Command ffmpeg -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
+        if (-not $Aria2) { $Aria2 = (Get-Command aria2c -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
         $env:JIYING_TEST_FFMPEG = (Resolve-Path -LiteralPath $Ffmpeg).Path
         $env:JIYING_TEST_ARIA2C = (Resolve-Path -LiteralPath $Aria2).Path
         $ffprobe = Join-Path (Split-Path $env:JIYING_TEST_FFMPEG -Parent) 'ffprobe.exe'

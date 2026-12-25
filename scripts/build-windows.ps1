@@ -16,7 +16,7 @@ $project = Join-Path $repo 'mistdown/native-shell/Jiying.Desktop/Jiying.Desktop.
 $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
 . (Join-Path $PSScriptRoot 'dotnet-sdk.ps1')
 $DotNet = Resolve-JiyingDotNet $DotNet $repo
-$Python = (Get-Command $Python -CommandType Application -ErrorAction Stop).Source
+$Python = (Get-Command $Python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 $version = (Get-Content -LiteralPath (Join-Path $backend 'app/VERSION') -Raw -Encoding UTF8).Trim()
 $MediaBin = (Resolve-Path -LiteralPath $MediaBin).Path
 $OutputDir = (New-Item -ItemType Directory -Path $OutputDir -Force).FullName
