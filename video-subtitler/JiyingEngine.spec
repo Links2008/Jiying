@@ -14,7 +14,19 @@ import faster_whisper
 
 _version_file = Path(SPECPATH) / 'app' / 'VERSION'
 _windows_version = None
+_windows_manifest = None
 if os.name == 'nt':
+    from PyInstaller.utils.win32.winmanifest import create_application_manifest
+
+    # 让网络库读取证书和上传文件时使用同一套 UTF-8 路径，不改变 Windows 的全局语言设置。
+    _manifest = create_application_manifest().decode('utf-8')
+    if _manifest.count('</windowsSettings>') != 1 or 'activeCodePage' in _manifest:
+        raise RuntimeError('打包工具的 Windows 清单已变化，请复核引擎路径编码')
+    _windows_manifest = _manifest.replace(
+        '</windowsSettings>',
+        '<activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">'
+        'UTF-8</activeCodePage></windowsSettings>',
+    )
     from PyInstaller.utils.win32.versioninfo import (
         FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo,
     )
@@ -255,6 +267,7 @@ exe = EXE(
     exclude_binaries=True,
     name='JiyingEngine',
     version=_windows_version,
+    manifest=_windows_manifest,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

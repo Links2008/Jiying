@@ -601,8 +601,8 @@
   },
   {
     "path": "scripts/check-frozen-engine.py",
-    "sha256": "850a08aa3a18b322a8b1191dd74de1be94dec9462a57791c76fb385928fa1ef2",
-    "size": 7622
+    "sha256": "dd9d7afada9b3c4b73c6f9adb8f126b16aa2061936ff7ccac34b4c65c133da9a",
+    "size": 9918
   },
   {
     "path": "scripts/check-wheel-version.py",
@@ -686,8 +686,8 @@
   },
   {
     "path": "video-subtitler/JiyingEngine.spec",
-    "sha256": "c5b62c74cbe7d227e4bc62430347c576eda7baf867644fdd2b6e299501544d0f",
-    "size": 13943
+    "sha256": "cec1499d2501845c992df1b0f7201c300656bf2a50e8de9468558244def76ac0",
+    "size": 14669
   },
   {
     "path": "video-subtitler/README.md",
@@ -1466,8 +1466,8 @@
   },
   {
     "path": "video-subtitler/tests/test_engine_packaging.py",
-    "sha256": "6f4ec4316d4383c2f1891caa62d804915d785e807981243c4eebc125feb1073e",
-    "size": 10837
+    "sha256": "53635bf15e4ac5a684d093b8b1b303781444dd5a50291cb6ccca67683bc2b8b9",
+    "size": 11205
   },
   {
     "path": "video-subtitler/tests/test_engine_startup_imports.py",
@@ -1816,8 +1816,8 @@
   },
   {
     "path": "更新日志.md",
-    "sha256": "98d12a1b2454171e45074f308312a0634e9b476212bd7dfffbb17ea626c4b42d",
-    "size": 3853
+    "sha256": "c8fa72eb979b7c85e7fa946e7b5fb785d3a3c2123290a2e24664d3519d9e7521",
+    "size": 3973
   },
   {
     "path": "源码验证.md",

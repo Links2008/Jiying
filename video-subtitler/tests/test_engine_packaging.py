@@ -33,6 +33,7 @@ def run_spec(tmp_path, monkeypatch, binaries=()):
 
     def exe(*args, **kwargs):
         captured['exe_version'] = kwargs['version']
+        captured['exe_manifest'] = kwargs['manifest']
 
     result = runpy.run_path(str(spec), init_globals={
         'SPECPATH': str(tmp_path), 'Analysis': analysis,
@@ -52,6 +53,11 @@ def test_release_version_is_collected_and_matches_windows_resource(tmp_path, mon
 
     version = version_file.read_text(encoding='utf-8').strip()
     major, minor, build, revision = map(int, version.split('.'))
+    from xml.etree import ElementTree
+    manifest = ElementTree.fromstring(captured['exe_manifest'])
+    assert manifest.findtext('.//{*}activeCodePage') == 'UTF-8'
+    assert manifest.findtext('.//{*}longPathAware') == 'true'
+    assert manifest.find('.//{*}requestedExecutionLevel').get('level') == 'asInvoker'
     resource = captured['exe_version']
     fixed = resource.ffi
     assert fixed.fileVersionMS == fixed.productVersionMS == (major << 16) | minor

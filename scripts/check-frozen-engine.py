@@ -29,6 +29,10 @@ def main(engine: Path, state: Path):
     data = state / "VideoSubtitler"
     data.mkdir(parents=True)
     (data / "config.yaml").write_text("update:\n  yt_dlp_auto: false\n", encoding="utf-8")
+    # 覆盖多语言临时目录。仅用回环服务和自生成静音，不访问外部平台。
+    scratch = state / "听写 \U0001f3ac"
+    scratch.mkdir()
+    env.update(TEMP=str(scratch), TMP=str(scratch), NO_PROXY="localhost,127.0.0.1", no_proxy="localhost,127.0.0.1")
     name = hashlib.sha256(os.path.normcase(str(engine.parent)).encode("utf-8")).hexdigest() + ".json"
     descriptor = data / "runtime" / name
     # 独立进程加载实际随包运行库，隔离机器已有的 FFmpeg、Python 与脚本运行时。
@@ -47,7 +51,7 @@ def main(engine: Path, state: Path):
             if probe.poll() is None:
                 probe.kill()
                 probe.wait(timeout=10)
-            report = state / "jiying" / f"engine_frozen_dump_{probe.pid}.log"
+            report = scratch / "jiying" / f"engine_frozen_dump_{probe.pid}.log"
             if report.is_file():
                 print(report.read_text(encoding="utf-8", errors="replace")[-4096:], file=sys.stderr)
             raise
@@ -84,9 +88,31 @@ def main(engine: Path, state: Path):
 
             mp4_sample = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2" + b"\x00" * 128
 
+            uploads = []
+
             class _ProbeHandler(BaseHTTPRequestHandler):
                 def log_message(self, *_):
                     pass
+
+                def do_POST(self):
+                    import io
+                    import wave
+
+                    if self.path != "/v1/audio/transcriptions" or self.headers.get("Authorization") != "Bearer local-test":
+                        self.send_error(400)
+                        return
+                    payload = self.rfile.read(int(self.headers["Content-Length"]))
+                    assert b"silence.wav" in payload and b"do-not-send" not in payload
+                    with wave.open(io.BytesIO(payload[payload.index(b"RIFF"):]), "rb") as sample:
+                        assert (sample.getframerate(), sample.getnframes(), sample.getnchannels()) == (16000, 16000, 1)
+                        assert sample.readframes(16000) == bytes(32000)
+                    uploads.append(self.path)
+                    body = b'{"text":"","language":"zh"}'
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
 
                 def do_HEAD(self):
                     if self.path.endswith(".mp4"):
@@ -127,6 +153,15 @@ def main(engine: Path, state: Path):
                 r_html = http.post(api + "/api/v1/probe", headers=headers,
                                    json={"url": f"{base_srv}/empty.html", "force_refresh": True}, timeout=20)
                 assert r_html.status_code != 500, f"yt-dlp 回退解析触发 500：{r_html.text[:300]}"
+                # 3) 实际冻结引擎应只上传一次一秒的静音样本，不得附带用户提示词。
+                cfg = {"transcriber_provider": "cloud", "asr_vendor": "openai", "asr_model": "whisper-1",
+                       "asr_base_url": f"{base_srv}/v1/audio/transcriptions", "asr_api_key": "local-test",
+                       "asr_prompt": "do-not-send"}
+                http.post(api + "/api/v1/config", headers=headers, json=cfg, timeout=10).raise_for_status()
+                response = http.post(api + "/api/v1/config/test-asr", headers=headers, timeout=25)
+                assert response.status_code == 200 and len(uploads) == 1, (
+                    f"听写自检失败，状态码 {response.status_code}，静音上传次数 {len(uploads)}")
+                print("本地听写接口收到一秒静音，未附带提示词")
             finally:
                 probe_srv.shutdown()
                 probe_srv.server_close()
