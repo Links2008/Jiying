@@ -41,8 +41,8 @@
   },
   {
     "path": "README.md",
-    "sha256": "08b223c46f01e45d243d6a63d73a91d15b567f76294925b82ca701882e5b6bc9",
-    "size": 8617
+    "sha256": "322e0911f82350171803b6be3dbbe99903d3c171891d1fe0a3e209790f33f203",
+    "size": 8596
   },
   {
     "path": "assets/jiying-logo.png",
@@ -578,6 +578,11 @@
     "path": "packaging/msix/Assets/StoreLogo.png",
     "sha256": "8597fe9c235740cc470fbb9699301d0c176b3129709b861e73a47f8e324e92f0",
     "size": 2256
+  },
+  {
+    "path": "packaging/windows/Jiying.iss",
+    "sha256": "74bdcdb1e67b995342bb46a5c008bbd670b96319fe87a0e484a76db2fa4491a5",
+    "size": 2712
   },
   {
     "path": "privacy.html",
@@ -1806,18 +1811,18 @@
   },
   {
     "path": "交付说明.txt",
-    "sha256": "046f413c3974d9b50e8b3ddb91cd611520fad8ec84d937f304fd2d8cc44b744b",
-    "size": 584
+    "sha256": "138612fdae9abc5d7b9e89aa2f974800e932455c6736dd9c6aa20fd72a2f3904",
+    "size": 589
   },
   {
     "path": "开发说明.md",
-    "sha256": "86ff0f9c674d498ce3f2c5b742d900565beef8cbb234959db98f966759466231",
-    "size": 10862
+    "sha256": "55bd417f43a60db31192e7b0c2a737f9c7491c36b2efc052f19f9d44fb04e2e9",
+    "size": 11394
   },
   {
     "path": "更新日志.md",
-    "sha256": "c8fa72eb979b7c85e7fa946e7b5fb785d3a3c2123290a2e24664d3519d9e7521",
-    "size": 3973
+    "sha256": "79b3c9315d66f9e36658a7445debe7c91ca1c165c4fe4296a3db943f7f92aa11",
+    "size": 3971
   },
   {
     "path": "源码验证.md",

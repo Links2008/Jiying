@@ -25,7 +25,7 @@
 - 在线听写可用静音样本测试接口，长音频支持断点恢复，字幕可跟随播放逐句编辑。
 - 改进长视频下载和分段烧录，一个轻量包兼容 Windows 10、核显和仅用 CPU 的电脑。
 
-[下载 Windows x64 便携版](https://github.com/Links2008/Jiying/releases/download/v1.1.50.0/Jiying-1.1.50.0-win-x64.zip) · [查看逐项更新](更新日志.md)
+[下载 Windows x64 安装程序](https://github.com/Links2008/Jiying/releases/download/v1.1.50.0/Jiying-1.1.50.0-win-x64.exe) · [查看逐项更新](更新日志.md)
 
 ## 1.1.48.0 更新
 
@@ -69,7 +69,7 @@
 
 系统要求：Windows 10 2004 或更新版本 / Windows 11，x64。
 
-[GitHub Releases](https://github.com/Links2008/Jiying/releases) 提供独立的版本记录和历史下载。两个渠道的版本可能不同，请以各自页面为准。便携版请下载 ZIP，完整解压后运行 `Jiying.Native.exe`；MSIX 的安装条件请查看对应版本说明。
+[GitHub Releases](https://github.com/Links2008/Jiying/releases) 提供独立的版本记录和历史下载。两个渠道的版本可能不同，请以各自页面为准。请下载当前版本的 EXE 安装程序，等待任务结束并退出即影后双击安装。
 
 ## 三步开始
 
